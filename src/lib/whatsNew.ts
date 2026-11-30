@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-11-30-2",
+    date: "30 listopada",
+    items: [
+      {
+        icon: "👥",
+        title: "Gra ligowa od 3 graczy",
+        text: "Nową grę ligową zaczniesz, gdy wybierzesz co najmniej 3 graczy. Sam zagraj trening, a we dwóch – 1 na 1: oba są pod ręką na ekranie „Nowa gra”. Trwające gry i dotychczasowe wyniki zostają bez zmian.",
+      },
+    ],
+  },
+  {
     id: "2026-11-30",
     date: "30 listopada",
     items: [

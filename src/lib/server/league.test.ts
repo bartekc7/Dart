@@ -59,6 +59,14 @@ describe.skipIf(!url)("liga w bazie", () => {
   });
   afterAll(() => db?.end());
 
+  /**
+   * Gra 1–2 osobowa sprzed limitu 3 graczy: serwer zna ją z podglądu na żywo,
+   * więc wolno ją dokończyć i zapisać.
+   */
+  async function legacyLive(leagueId: string, id: string) {
+    await db.query("insert into live_games (id, league_id, state, rev) values ($1, $2, '{}', 0)", [id, leagueId]);
+  }
+
   it("zakładający ligę zostaje organizatorem", async () => {
     await createLeague(db, ania, "Biuro", "Ania");
     const me = await requireMe(db, ania);
@@ -236,16 +244,17 @@ describe.skipIf(!url)("liga w bazie", () => {
   it("ostatnie gry gracza z miejscem", async () => {
     const me = await requireMe(db, ania);
     const ids = Object.fromEntries((await listMembers(db, me.league.id)).map((m) => [m.name, m.id]));
-    await saveGame(db, me, { id: "h1", target: 101, players: [ids.Bartek, ids.Ania], turns: [{ scored: 101 }] });
+    const players = [ids.Bartek, ids.Celina, ids.Ania];
+    await saveGame(db, me, { id: "h1", target: 101, players, turns: [{ scored: 101 }, { scored: 101 }] });
     const mine = await recentGamesOf(db, ids.Ania);
-    expect(mine).toMatchObject([{ id: "h1", place: 2, players: 2, target: 101 }]);
+    expect(mine).toMatchObject([{ id: "h1", place: 3, players: 3, target: 101 }]);
   });
 
   it("gra na żywo: stan widzi cała liga, starsza wersja nie nadpisuje nowszej", async () => {
     const me = await requireMe(db, ania);
     const viewer = await requireMe(db, bartek);
     const ids = Object.fromEntries((await listMembers(db, me.league.id)).map((m) => [m.name, m.id]));
-    const base = { id: "live1", target: 101, players: [ids.Ania, ids.Bartek] };
+    const base = { id: "live1", target: 101, players: [ids.Ania, ids.Bartek, ids.Celina] };
 
     await publishLiveGame(db, me, { ...base, turns: [], rev: 1 });
     await publishLiveGame(db, me, { ...base, turns: [{ scored: 40 }], rev: 3 });
@@ -254,9 +263,9 @@ describe.skipIf(!url)("liga w bazie", () => {
     const [g] = await liveGames(db, viewer.league.id);
     expect(g).toMatchObject({ id: "live1", finished: false, scorer: { name: "Ania" } });
     expect(g.state.turns).toHaveLength(1);
-    expect(g.state.players.map((p) => p.name)).toEqual(["Ania", "Bartek"]);
+    expect(g.state.players.map((p) => p.name)).toEqual(["Ania", "Bartek", "Celina"]);
 
-    await publishLiveGame(db, me, { ...base, turns: [40, 101].map((s) => ({ scored: s })), rev: 4 });
+    await publishLiveGame(db, me, { ...base, turns: [40, 101, 101].map((s) => ({ scored: s })), rev: 4 });
     expect((await liveGame(db, viewer.league.id, "live1"))?.finished).toBe(true);
 
     await expect(
@@ -265,6 +274,38 @@ describe.skipIf(!url)("liga w bazie", () => {
 
     await deleteLiveGame(db, me, "live1");
     expect(await liveGames(db, me.league.id)).toEqual([]);
+  });
+
+  it("nowa gra ligowa jest od 3 graczy; gry sprzed limitu można dokończyć", async () => {
+    const me = await requireMe(db, ania);
+    const ids = Object.fromEntries((await listMembers(db, me.league.id)).map((m) => [m.name, m.id]));
+    const duo = { target: 101, players: [ids.Ania, ids.Bartek] };
+    const solo = { target: 101, players: [ids.Ania] };
+
+    // Nowa gra solo albo we dwóch: ani start (podgląd na żywo), ani zapis wyniku.
+    await expect(publishLiveGame(db, me, { ...duo, id: "duo1", turns: [], rev: 1 })).rejects.toThrow(/od 3 graczy/);
+    await expect(publishLiveGame(db, me, { ...solo, id: "solo1", turns: [], rev: 1 })).rejects.toThrow(/od 3 graczy/);
+    await expect(saveGame(db, me, { ...duo, id: "duo2", turns: [{ scored: 101 }] })).rejects.toThrow(/od 3 graczy/);
+    await expect(saveGame(db, me, { ...solo, id: "solo2", turns: [{ scored: 101 }] })).rejects.toThrow(/od 3 graczy/);
+    expect(await liveGames(db, me.league.id)).toEqual([]);
+
+    // Gra we dwóch, która trwała przed wprowadzeniem limitu, toczy się dalej i trafia do rankingu.
+    await legacyLive(me.league.id, "stara");
+    await publishLiveGame(db, me, { ...duo, id: "stara", turns: [{ scored: 40 }], rev: 1 });
+    await saveGame(db, me, { ...duo, id: "stara", turns: [40, 101].map((s) => ({ scored: s })) });
+    // Poprawka już zapisanej gry (np. cofnięcie serii i ponowny zapis) też działa.
+    await deleteLiveGame(db, me, "stara");
+    await saveGame(db, me, { ...duo, id: "stara", turns: [40, 101].map((s) => ({ scored: s })) });
+    expect((await leagueGames(db, me.league.id)).find((g) => g.id === "stara")?.results).toHaveLength(2);
+    // Inna liga nie „przejmie” starej gry po jej id.
+    const obca = newDeviceToken();
+    await createLeague(db, obca, "Obca", "Ktoś");
+    const other = await requireMe(db, obca);
+    const kto = await addMember(db, other, "Ktoś 2");
+    await expect(
+      saveGame(db, other, { target: 101, players: [other.member.id, kto.id], id: "stara", turns: [{ scored: 101 }] }),
+    ).rejects.toThrow(/od 3 graczy/);
+    await deleteGame(db, me, "stara");
   });
 
   it("inna liga nie widzi ani nie zapisuje gier cudzej ligi", async () => {
@@ -325,9 +366,11 @@ describe.skipIf(!url)("liga w bazie", () => {
     await createLeague(db, org, "Tarcza", "Ola");
     const me = await requireMe(db, org);
     const kuba = await addMember(db, me, "Kuba");
-    const players = [me.member.id, kuba.id];
+    const ewa = await addMember(db, me, "Ewa");
+    const players = [me.member.id, kuba.id, ewa.id];
     const turns = [
       { scored: 81, darts: [60, 16, 5], fields: ["T20", "D8", "5"] },
+      { scored: 101 },
       { scored: 101 },
     ];
     await saveGame(db, me, { id: "tarcza1", target: 101, players, turns });
@@ -338,7 +381,7 @@ describe.skipIf(!url)("liga w bazie", () => {
 
     // Statystyki ligi: ta sama gra, plus czas gry, gdy baza ma kolumny started_at/ended_at.
     const liga = await leagueStats(db, me.league.id);
-    expect(liga).toMatchObject({ games: 1, series: 2, hits: { T20: 1, D8: 1, "5": 1 }, durations: null });
+    expect(liga).toMatchObject({ games: 1, series: 3, hits: { T20: 1, D8: 1, "5": 1 }, durations: null });
     expect(liga.records.fastestWin).toMatchObject({ memberId: kuba.id, value: 1 });
     await db.query("alter table games add column if not exists started_at timestamptz, add column if not exists ended_at timestamptz");
     await db.query("update games set started_at = now() - interval '7 minutes', ended_at = now() where id = 'tarcza1'");
@@ -351,6 +394,9 @@ describe.skipIf(!url)("liga w bazie", () => {
     const me = await requireMe(db, org);
     const kuba = await addMember(db, me, "Kuba");
     const players = [me.member.id, kuba.id];
+    // Historia sprzed limitu 3 graczy: gry we dwóch dalej liczą się do osiągnięć.
+    await legacyLive(me.league.id, "os1");
+    await legacyLive(me.league.id, "os2");
     await saveGame(db, me, { id: "os1", target: 101, players, turns: [60, 20, 41].map((x) => ({ scored: x })) });
     await saveGame(db, me, { id: "os2", target: 101, players, turns: [101].map((x) => ({ scored: x })) });
     const { members: all, records } = await leagueAchievements(db, me.league.id);
@@ -377,6 +423,7 @@ describe.skipIf(!url)("liga w bazie", () => {
     await saveGame(db, me, { id: "n1", target: 101, players, turns });
     // n2: Kuba nie zdążył rzucić, więc jest tylko w podglądzie na żywo.
     const n2 = { id: "n2", target: 101, players: [me.member.id, kuba.id], turns: [{ scored: 101 }] };
+    await legacyLive(me.league.id, "n2"); // gra we dwóch sprzed limitu 3 graczy
     await publishLiveGame(db, me, { ...n2, rev: 1 });
     await saveGame(db, me, n2);
     // Stare zachowanie: twarde usunięcie kasuje wyniki.

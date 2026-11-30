@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useLeague } from "@/components/league/LeagueProvider";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { api } from "@/lib/api";
-import { formatDuration, gameDuration, rematch, standings, undoLastTurn } from "@/lib/game/engine";
+import { enoughPlayers, formatDuration, gameDuration, rematch, standings, undoLastTurn } from "@/lib/game/engine";
 import type { GameState } from "@/lib/game/types";
 import { FinalStandings, GameStats } from "./FinalStandings";
 import { GameAchievements } from "@/components/achievements/GameAchievements";
@@ -63,6 +63,7 @@ export function ResultsView({
   const table = standings(game);
   const winner = table[0];
   const duration = gameDuration(game);
+  const canRematch = enoughPlayers(game.players.length);
 
   return (
     <main className="flex flex-1 flex-col gap-4">
@@ -80,9 +81,10 @@ export function ResultsView({
       <GameAchievements game={game} />
 
       <div className="mt-auto flex flex-col gap-2 pt-2">
-        <div className="grid grid-cols-2 gap-2">
-          <Button onClick={() => onChange(rematch(game))}>Rewanż</Button>
-          <Button variant="secondary" onClick={() => onChange(null)}>
+        {/* Rewanż tylko w składzie, który może zagrać (stare gry 1–2 osobowe: od nowa). */}
+        <div className={`grid gap-2 ${canRematch ? "grid-cols-2" : "grid-cols-1"}`}>
+          {canRematch && <Button onClick={() => onChange(rematch(game))}>Rewanż</Button>}
+          <Button variant={canRematch ? "secondary" : "primary"} onClick={() => onChange(null)}>
             Nowa gra
           </Button>
         </div>

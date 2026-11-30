@@ -3,10 +3,11 @@
 import { useState } from "react";
 import { AddMemberForm } from "@/components/league/AddMemberForm";
 import { AppHeader } from "@/components/ui/AppHeader";
-import { Button } from "@/components/ui/Button";
+import { Button, ButtonLink } from "@/components/ui/Button";
+import { DuelIcon } from "@/components/ui/DuelIcon";
 import { PlayerDot } from "@/components/ui/PlayerDot";
 import { usePlayerColors, usePlayerIcons } from "@/components/league/LeagueProvider";
-import { createGame, DEFAULT_TARGET } from "@/lib/game/engine";
+import { createGame, DEFAULT_TARGET, enoughPlayers, MIN_PLAYERS } from "@/lib/game/engine";
 import { useLastPlayerIds } from "@/lib/game/storage";
 import type { GameState } from "@/lib/game/types";
 import type { Member } from "@/lib/server/league";
@@ -57,7 +58,12 @@ export function SetupView({
     setIds(next);
   }
 
+  const missing = Math.max(0, MIN_PLAYERS - players.length);
+  // W lidze za mało aktywnych graczy, żeby w ogóle zacząć grę.
+  const leagueTooSmall = members.length < MIN_PLAYERS;
+
   function start() {
+    if (!enoughPlayers(players.length)) return;
     setLastIds(ids);
     onStart(createGame(players.map((m) => ({ id: m.id, name: m.name })), target));
   }
@@ -105,11 +111,7 @@ export function SetupView({
           </p>
         )}
 
-        {players.length === 1 && (
-          <p className="mt-2 text-sm text-muted">
-            Gra w pojedynkę nie liczy się do rankingu. Dodaj co najmniej jeszcze jednego gracza.
-          </p>
-        )}
+        {missing > 0 && (players.length > 0 || leagueTooSmall) && <TooFewPlayers selected={players.length} leagueSize={members.length} leagueTooSmall={leagueTooSmall} />}
 
         {players.length > 1 && (
           <button
@@ -217,11 +219,50 @@ export function SetupView({
       </section>
 
       <div className="sticky bottom-0 mt-auto bg-board pt-2 pb-[env(safe-area-inset-bottom)]">
-        <Button onClick={start} disabled={players.length === 0 || !validTarget}>
-          {players.length === 0 ? "Wybierz co najmniej 1 gracza" : `Start – do ${validTarget ? target : "…"}`}
+        <Button onClick={start} disabled={missing > 0 || !validTarget}>
+          {missing > 0 ? `Wybierz jeszcze ${missingLabel(missing)}` : `Start – do ${validTarget ? target : "…"}`}
         </Button>
       </div>
     </main>
+  );
+}
+
+/** „1 gracza”, „2 graczy”, „3 graczy”. */
+function missingLabel(n: number): string {
+  return `${n} ${n === 1 ? "gracza" : "graczy"}`;
+}
+
+/**
+ * Za mało graczy do gry ligowej: krótko dlaczego i dokąd iść zamiast tego
+ * (solo → trening, we dwóch → 1 na 1).
+ */
+function TooFewPlayers({
+  selected,
+  leagueSize,
+  leagueTooSmall,
+}: {
+  selected: number;
+  leagueSize: number;
+  leagueTooSmall: boolean;
+}) {
+  return (
+    <div role="status" className="mt-3 rounded-2xl bg-surface p-4 ring-1 ring-line">
+      <p className="font-semibold">Gra ligowa jest od {MIN_PLAYERS} graczy.</p>
+      <p className="mt-1 text-sm text-muted">
+        {leagueTooSmall
+          ? `W lidze ${leagueSize === 1 ? "jesteś tylko Ty" : `są ${leagueSize} osoby`}. Dodaj kogoś przyciskiem „+ Nowy gracz” poniżej.`
+          : `Dodaj do gry jeszcze ${missingLabel(MIN_PLAYERS - selected)}.`}{" "}
+        Sam zagraj trening, a we dwóch – 1 na 1.
+      </p>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <ButtonLink href="/trening" variant="secondary" className="min-h-12 px-2 text-base">
+          🎯 Trening
+        </ButtonLink>
+        <ButtonLink href="/1na1" variant="secondary" className="min-h-12 px-2 text-base">
+          <DuelIcon /> 1 na 1
+        </ButtonLink>
+      </div>
+    </div>
   );
 }
 

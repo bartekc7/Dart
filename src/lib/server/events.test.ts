@@ -5,6 +5,7 @@ import { adminEvents, adminLeagues, adminMembers, adminSummary } from "./admin";
 import { createGuestProfile } from "./duels";
 import { deviceTag, logEvent, pruneEvents } from "./events";
 import {
+  addMember,
   createLeague,
   deleteLiveGame,
   joinLeague,
@@ -35,6 +36,7 @@ describe.skipIf(!url)("rejestr zdarzeń i panel admina", () => {
     await createLeague(db, ania, "Biuro", "Ania");
     const { league } = await requireMe(db, ania);
     await joinLeague(db, bartek, league.joinCode, "Bartek");
+    await addMember(db, await requireMe(db, ania), "Darek"); // gra ligowa jest od 3 graczy
   });
   afterAll(() => db?.end());
 
@@ -101,16 +103,16 @@ describe.skipIf(!url)("rejestr zdarzeń i panel admina", () => {
   it("start, koniec i anulowanie gry rozpoznaje serwer", async () => {
     const me = await requireMe(db, ania);
     const ids = Object.fromEntries((await listMembers(db, me.league.id)).map((m) => [m.name, m.id]));
-    const base = { target: 101, players: [ids.Ania, ids.Bartek] };
+    const base = { target: 101, players: [ids.Ania, ids.Bartek, ids.Darek] };
     expect((await publishLiveGame(db, me, { ...base, id: "g1", turns: [], rev: 1 })).created).toBe(true);
     expect((await publishLiveGame(db, me, { ...base, id: "g1", turns: [{ scored: 40 }], rev: 2 })).created).toBe(false);
     expect(await deleteLiveGame(db, me, "g1")).toEqual({ cancelled: true });
     expect(await deleteLiveGame(db, me, "g1")).toEqual({ cancelled: false });
 
-    await publishLiveGame(db, me, { ...base, id: "g2", turns: [{ scored: 101 }], rev: 1 });
+    await publishLiveGame(db, me, { ...base, id: "g2", turns: [{ scored: 101 }, { scored: 101 }], rev: 1 });
     expect(await deleteLiveGame(db, me, "g2")).toEqual({ cancelled: false }); // zakończona – to nie anulowanie
 
-    const game = { ...base, id: "g3", turns: [{ scored: 101 }] };
+    const game = { ...base, id: "g3", turns: [{ scored: 101 }, { scored: 101 }] };
     expect(await saveGame(db, me, game)).toEqual({ created: true });
     expect(await saveGame(db, me, game)).toEqual({ created: false }); // poprawka tej samej gry
 
@@ -131,13 +133,14 @@ describe.skipIf(!url)("rejestr zdarzeń i panel admina", () => {
     // Najświeższa aktywność pierwsza: „Pusta” właśnie powstała.
     expect(leagues.map((l) => l.name)).toEqual(["Pusta", "Biuro"]);
     const biuro = leagues.find((l) => l.name === "Biuro")!;
-    expect(biuro).toMatchObject({ players: 2, games: 1 });
+    expect(biuro).toMatchObject({ players: 3, games: 1 });
     expect(biuro.lastActive).not.toBeNull();
 
     const members = await adminMembers(db, me.league.id);
     expect(members.map((m) => [m.name, m.isOrganizer, m.active])).toEqual([
       ["Ania", true, true],
       ["Bartek", false, true],
+      ["Darek", false, true],
     ]);
     expect(members[0].devices).toBe(1);
     expect(members[0].lastActive).not.toBeNull();
