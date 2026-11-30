@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useLeague } from "@/components/league/LeagueProvider";
 import { LoadError, Loading } from "@/components/league/StatusScreens";
@@ -15,7 +16,7 @@ import { aimHitFromKey, aimKeys, clockKeys } from "@/lib/game/board";
 import { DartBoard } from "@/components/game/DartBoard";
 import {
   addAim, addCheckout, addClock, addFree, aimPoints, aimSummary, AIM_DARTS, AIM_TARGETS, canUndo, CHECKOUT_ROUNDS, CLOCK_LAST,
-  clockField, dartsWord, recentThrows, endFree, formatScore, freeSummary, FREE_RECORD_MIN_DARTS, isFreeSeriesRecord, isTrainingOver, isTrainingRecord, MODE_BY_ID, MODES, startTraining,
+  clockField, dartsWord, recentThrows, endFree, formatScore, freeSummary, FREE_RECORD_MIN_DARTS, isFreeSeriesRecord, isTrainingOver, isTrainingRecord, isTrainingState, MODE_BY_ID, MODES, startTraining,
   trainingScore, trainingStats, trainingVariant, undoTraining, variantLabel, type AimHit, type AimTarget, type RecentThrow,
   type TrainingMode, type TrainingRecord, type TrainingState,
 } from "@/lib/training";
@@ -34,10 +35,28 @@ const buzz = (ms: number | number[]) => {
 /** Treningi solo: wybór trybu → trening → podsumowanie. Trwający trening żyje w telefonie. */
 export function TrainingScreen() {
   const { state } = useLeague();
-  const [stored, setStored] = useStoredTraining();
+  const [raw, setStored] = useStoredTraining();
   const trainings = useMyTrainings();
+  // Zapis ze starszej wersji aplikacji (inny kształt) traktujemy jak brak treningu.
+  const stored = raw && isTrainingState(raw.state) ? raw : raw === undefined ? undefined : null;
 
-  if (stored === undefined || state.status === "loading") return <Loading />;
+  if (stored === undefined) return <Loading />;
+  // Trwający trening żyje w telefonie i nie potrzebuje sieci: pokazujemy go,
+  // nawet gdy liga jeszcze się wczytuje albo nie da się jej wczytać (słaby zasięg).
+  if (stored && !isTrainingOver(stored.state))
+    return <Play training={stored} onChange={(s) => setStored({ ...stored, state: s })} onCancel={() => setStored(null)} />;
+  if (stored)
+    return (
+      <Finished
+        training={stored}
+        list={trainings.list}
+        reload={trainings.reload}
+        onAgain={() => start(stored.state.mode, stored.state.mode === "aim" ? stored.state.target : undefined)}
+        onUndo={() => setStored({ ...stored, state: undoTraining(stored.state) })}
+        onDone={() => setStored(null)}
+      />
+    );
+  if (state.status === "loading") return <Loading />;
   if (state.status === "error") return <LoadError {...state} />;
   if (!state.data.me) {
     return (
@@ -49,29 +68,17 @@ export function TrainingScreen() {
       </div>
     );
   }
-  const start = (mode: TrainingMode, target?: AimTarget) => {
+  return (
+    <>
+      <AppHeader title="🎯 Trening solo" backHref="/" />
+      <Menu list={trainings.list} onStart={start} />
+    </>
+  );
+
+  function start(mode: TrainingMode, target?: AimTarget) {
     setStored({ id: newId(), state: startTraining(mode, target) });
     trackEvent("training_start");
-  };
-  if (!stored)
-    return (
-      <>
-        <AppHeader title="🎯 Trening solo" backHref="/" />
-        <Menu list={trainings.list} onStart={start} />
-      </>
-    );
-  if (!isTrainingOver(stored.state))
-    return <Play training={stored} onChange={(s) => setStored({ ...stored, state: s })} onCancel={() => setStored(null)} />;
-  return (
-    <Finished
-      training={stored}
-      list={trainings.list}
-      reload={trainings.reload}
-      onAgain={() => start(stored.state.mode, stored.state.mode === "aim" ? stored.state.target : undefined)}
-      onUndo={() => setStored({ ...stored, state: undoTraining(stored.state) })}
-      onDone={() => setStored(null)}
-    />
-  );
+  }
 }
 
 /* ───────────── Wybór trybu ───────────── */
@@ -176,20 +183,28 @@ function Play({
 
   return (
     <div className="flex flex-1 flex-col gap-4 [@media(max-height:700px)]:gap-2">
-      <header className="flex items-center gap-3">
+      <header className="flex items-center gap-2">
+        <Link
+          href="/"
+          aria-label="Wyjdź na start – trening zaczeka"
+          title="Wyjdź na start – trening zaczeka"
+          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-surface-2 text-2xl ring-1 ring-line"
+        >
+          ‹
+        </Link>
+        <h1 className="min-w-0 flex-1 truncate text-center text-lg font-bold min-[375px]:text-xl">
+          {info.icon} {info.name}
+          {s.mode === "aim" && ` · ${variantLabel(s.target)}`}
+        </h1>
+        <span className="shrink-0 text-right font-mono text-sm text-muted tabular-nums">{counter}</span>
         <button
           type="button"
           aria-label="Przerwij trening"
           onClick={() => setConfirmCancel(true)}
-          className="flex size-11 items-center justify-center rounded-full bg-surface-2 text-xl ring-1 ring-line"
+          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-surface-2 text-xl ring-1 ring-line"
         >
           ✕
         </button>
-        <h1 className="min-w-0 flex-1 truncate text-center text-xl font-bold">
-          {info.icon} {info.name}
-          {s.mode === "aim" && ` · ${variantLabel(s.target)}`}
-        </h1>
-        <span className="min-w-11 text-right font-mono text-muted tabular-nums">{counter}</span>
       </header>
       {progress !== null && (
         <div className="h-2 overflow-hidden rounded-full bg-surface-2" aria-hidden>
@@ -531,6 +546,22 @@ function Finished({
     doSave();
   }, [doSave]);
 
+  // Dopóki trening nie trafił do bazy, nie kasujemy go z telefonu bez pytania:
+  // „Gotowe”, „Jeszcze raz” i „Moje treningi” czekają na zapis albo na „Odrzuć”.
+  const router = useRouter();
+  const [pending, setPending] = useState<(() => void) | null>(null);
+  const leave = (action: () => void) => {
+    if (save.status === "saved") action();
+    else setPending(() => action);
+  };
+  useEffect(() => {
+    if (save.status === "saved" && pending) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- wykonujemy odłożone wyjście po udanym zapisie
+      setPending(null);
+      pending();
+    }
+  }, [save.status, pending]);
+
   const score = trainingScore(s);
   const variant = trainingVariant(s);
   const me = { id: training.id, mode: s.mode, variant, score, data: s };
@@ -609,13 +640,46 @@ function Finished({
         </p>
       )}
       <div className="mt-auto flex flex-col gap-2 pt-2">
+        {pending && save.status !== "saved" && (
+          <div role="alert" className="flex flex-col gap-2 rounded-2xl bg-surface-2 p-3 ring-1 ring-line">
+            <p className="text-sm">
+              {save.status === "saving"
+                ? "Chwila, jeszcze zapisuję trening…"
+                : "Trening nie jest zapisany. Bez zapisu nie będzie go w Twoich treningach ani w rekordach."}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <Button variant="secondary" onClick={() => (save.status === "error" ? doSave() : setPending(null))}>
+                {save.status === "error" ? "Zapisz" : "Anuluj"}
+              </Button>
+              <Button
+                onClick={() => {
+                  const action = pending;
+                  setPending(null);
+                  action();
+                }}
+              >
+                Odrzuć
+              </Button>
+            </div>
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-2">
-          <Button onClick={onAgain}>Jeszcze raz</Button>
-          <Button variant="secondary" onClick={onDone}>
+          <Button onClick={() => leave(onAgain)}>Jeszcze raz</Button>
+          <Button variant="secondary" onClick={() => leave(onDone)}>
             Gotowe
           </Button>
         </div>
-        <Link href="/trening/moje" onClick={onDone} className="py-2 text-center text-muted">
+        <Link
+          href="/trening/moje"
+          onClick={(e) => {
+            e.preventDefault();
+            leave(() => {
+              onDone();
+              router.push("/trening/moje");
+            });
+          }}
+          className="py-2 text-center text-muted"
+        >
           📈 Moje treningi
         </Link>
         <button
