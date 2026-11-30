@@ -10,6 +10,22 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-11-30",
+    date: "30 listopada",
+    items: [
+      {
+        icon: "⏸",
+        title: "Przerwa w treningu",
+        text: "W treningu jest teraz strzałka ‹ – wychodzi na start, a trening czeka. Wracasz przyciskiem „Wróć do treningu”. ✕ nadal przerywa trening bez zapisu.",
+      },
+      {
+        icon: "📶",
+        title: "Trening bez zasięgu",
+        text: "Słaby internet nie zasłania już treningu. Gdy zapis na koniec się nie uda, „Gotowe” i „Jeszcze raz” najpierw zapytają, zamiast skasować wynik.",
+      },
+    ],
+  },
+  {
     id: "2026-11-27-8",
     date: "27 listopada",
     items: [
