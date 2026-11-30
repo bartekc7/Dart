@@ -3,6 +3,8 @@ import {
   applyTurn,
   canEndEarly,
   endGame,
+  enoughPlayers,
+  MIN_PLAYERS,
   createGame,
   currentPlayer,
   finishOrder,
@@ -322,5 +324,12 @@ describe("czas gry", () => {
     expect(formatDuration(754_000)).toBe("12:34");
     expect(formatDuration(3_909_000)).toBe("1:05:09");
     expect(formatDuration(-5)).toBe("0:00");
+  });
+});
+
+describe("minimum graczy w grze ligowej", () => {
+  it("nowa gra ligowa jest od 3 graczy (solo – trening, we dwóch – 1 na 1)", () => {
+    expect(MIN_PLAYERS).toBe(3);
+    expect([0, 1, 2, 3, 4].map(enoughPlayers)).toEqual([false, false, false, true, true]);
   });
 });

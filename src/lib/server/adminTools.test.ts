@@ -4,7 +4,7 @@ import { ensureSchema } from "./db";
 import { adminDbSize, adminEvents, adminInactiveLeagues, deleteInactiveLeague, DB_TABLES } from "./admin";
 import { adminErrors, pruneErrors, recordError } from "./errors";
 import { profileForMember } from "./duels";
-import { createLeague, joinLeague, listMembers, newDeviceToken, publishLiveGame, requireMe, saveGame } from "./league";
+import { addMember, createLeague, joinLeague, listMembers, newDeviceToken, publishLiveGame, requireMe, saveGame } from "./league";
 import { saveTraining } from "./training";
 import { addAim, startTraining } from "../training";
 
@@ -20,8 +20,9 @@ describe.skipIf(!url)("panel admina: błędy, baza i nieaktywne ligi", () => {
     await createLeague(db, token, league, player);
     const me = await requireMe(db, token);
     await joinLeague(db, newDeviceToken(), me.league.joinCode, rival);
+    await addMember(db, me, `${rival} 2`); // gra ligowa jest od 3 graczy
     const players = (await listMembers(db, me.league.id)).map((m) => m.id);
-    await saveGame(db, me, { id: `${league}-g`, target: 101, players, turns: [{ scored: 101 }] });
+    await saveGame(db, me, { id: `${league}-g`, target: 101, players, turns: [{ scored: 101 }, { scored: 101 }] });
     let t = startTraining("aim", "20");
     for (let i = 0; i < 30; i++) t = addAim(t, "S");
     await saveTraining(db, me, { id: `${league}-t`, data: t });
@@ -58,7 +59,7 @@ describe.skipIf(!url)("panel admina: błędy, baza i nieaktywne ligi", () => {
   it("lista nieaktywnych: bez gry i treningu od 30 dni, nie nowe ligi", async () => {
     const list = await adminInactiveLeagues(db);
     expect(list.map((l) => l.name)).toEqual(["Stara", "Druga"]);
-    expect(list[0]).toMatchObject({ players: 2, games: 1, trainings: 1 });
+    expect(list[0]).toMatchObject({ players: 3, games: 1, trainings: 1 });
     expect(list[0].lastGame).not.toBeNull();
   });
 
@@ -88,7 +89,7 @@ describe.skipIf(!url)("panel admina: błędy, baza i nieaktywne ligi", () => {
     const other = (t: string) => count(`select count(*) as n from ${t} where league_id <> $1`, [ids.Stara]);
     const othersBefore = { members: await other("members"), games: await other("games"), trainings: await other("trainings") };
 
-    expect(await deleteInactiveLeague(db, ids.Stara, "  Stara ")).toEqual({ name: "Stara", members: 2, games: 1, trainings: 1 });
+    expect(await deleteInactiveLeague(db, ids.Stara, "  Stara ")).toEqual({ name: "Stara", members: 3, games: 1, trainings: 1 });
 
     expect(await count("select count(*) as n from leagues where id = $1", [ids.Stara])).toBe(0);
     expect(await count("select count(*) as n from members where league_id = $1", [ids.Stara])).toBe(0);
@@ -104,7 +105,7 @@ describe.skipIf(!url)("panel admina: błędy, baza i nieaktywne ligi", () => {
 
     const log = await adminEvents(db, { leagueId: ids.Stara });
     expect(log.map((e) => e.type)).toEqual(["admin_league_delete"]);
-    expect(log[0].detail).toBe("Stara (2 graczy, 1 gra, 1 trening)");
+    expect(log[0].detail).toBe("Stara (3 graczy, 1 gra, 1 trening)");
     expect(await count("select count(*) as n from events where league_id = $1", [ids.Biuro])).toBeGreaterThan(0);
 
     const after = await adminDbSize(db);

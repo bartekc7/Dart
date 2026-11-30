@@ -2,6 +2,16 @@ import type { GameState, Placement, Player, PlayerId, Turn } from "./types";
 
 export const MAX_SCORE_PER_TURN = 180;
 export const DEFAULT_TARGET = 101;
+/**
+ * Najmniej graczy w grze ligowej. Grę solo zastępują treningi,
+ * a grę we dwóch – rozgrywki 1 na 1 (te mają własne zasady i nie używają tej granicy).
+ */
+export const MIN_PLAYERS = 3;
+
+/** Czy tylu graczy wystarczy, żeby zacząć nową grę ligową. */
+export function enoughPlayers(count: number): boolean {
+  return count >= MIN_PLAYERS;
+}
 
 export function newId(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto

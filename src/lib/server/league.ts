@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { applyTurn, createGame, endGame, gameDuration, gameEnd, gameStart, isGameOver, standings } from "../game/engine";
+import { applyTurn, createGame, endGame, enoughPlayers, gameDuration, gameEnd, gameStart, isGameOver, MIN_PLAYERS, standings } from "../game/engine";
 import { computeForm, FORM_GAMES, gameAverage, type FormGame, type PlayerForm } from "../game/form";
 import { rankingWithTrend, RANKING_GAMES, type GameRecord, type RankingRow } from "../game/history";
 import { computeLeagueStats, type LeagueStats } from "../game/leagueStats";
@@ -498,6 +498,24 @@ async function replayGame(db: Db, me: Me, input: GameInput): Promise<GameState> 
   return { ...state, id };
 }
 
+export const TOO_FEW_PLAYERS = `Gra ligowa jest od ${MIN_PLAYERS} graczy. Sam zagraj trening, a we dwóch – 1 na 1.`;
+
+/**
+ * Nowa gra ligowa musi mieć co najmniej MIN_PLAYERS graczy. Gry, które serwer
+ * już zna (trwające albo zapisane przed wprowadzeniem limitu), wolno dokończyć,
+ * poprawić i zapisać – nie psujemy rozgrywek ani historii.
+ */
+async function requireEnoughPlayers(db: Db, me: Me, state: GameState) {
+  if (enoughPlayers(state.players.length)) return;
+  const { rowCount } = await db.query(
+    `select 1 from live_games where id = $1 and league_id = $2
+     union all
+     select 1 from games where id = $1 and league_id = $2`,
+    [state.id, me.league.id],
+  );
+  if (!rowCount) throw new UserError(TOO_FEW_PLAYERS);
+}
+
 /** Trwająca gra widoczna dla całej ligi (podgląd na żywo). */
 export interface LiveGame {
   id: string;
@@ -519,6 +537,7 @@ export async function publishLiveGame(db: Db, me: Me, input: GameInput & { rev?:
   const rev = Number(input.rev);
   if (!Number.isSafeInteger(rev) || rev < 0) throw new UserError("Niepełne dane gry.");
   const state = await replayGame(db, me, input);
+  await requireEnoughPlayers(db, me, state);
   const { rowCount, rows } = await db.query(
     `insert into live_games (id, league_id, state, scorer_id, finished, rev)
      values ($1, $2, $3, $4, $5, $6)
@@ -594,6 +613,7 @@ export async function recentGamesOf(db: Db, memberId: string, limit = 5): Promis
  */
 export async function saveGame(db: Db, me: Me, input: GameInput): Promise<{ created: boolean }> {
   const state = await replayGame(db, me, input);
+  await requireEnoughPlayers(db, me, state);
   const id = state.id!;
   const target = state.settings.target;
   if (!isGameOver(state)) throw new UserError("Gra nie jest zakończona.");
