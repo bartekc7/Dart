@@ -304,20 +304,17 @@ async function requireFreeRival(db: Db, rivalId: string): Promise<DuelProfile> {
 }
 
 /**
- * Nowe zaproszenie. Z `rivalId` trafia prosto do aplikacji rywala,
+ * Nowe zaproszenie; zaczyna wyzwany. Z `rivalId` trafia prosto do aplikacji rywala,
  * bez niego powstaje link (QR) dla nowej osoby.
  */
 export async function createDuel(
   db: Db,
   token: string | undefined,
-  input: { target?: unknown; starter?: unknown; rivalId?: unknown },
+  input: { target?: unknown; rivalId?: unknown },
 ): Promise<{ id: string }> {
   const me = await requireProfile(db, token);
   const target = Number(input.target);
   if (!isDuelTarget(target)) throw new UserError("Wybierz, do ilu gracie.");
-  const pick = input.starter;
-  if (pick !== "me" && pick !== "rival" && pick !== "random") throw new UserError("Wybierz, kto zaczyna.");
-  const starter = pick === "me" ? "inviter" : pick === "rival" ? "rival" : Math.random() < 0.5 ? "inviter" : "rival";
   let rivalId: string | null = null;
   if (input.rivalId !== undefined && input.rivalId !== null) {
     if (typeof input.rivalId !== "string" || input.rivalId === me.id) throw new UserError("Nie ma takiego gracza.", 404);
@@ -326,7 +323,9 @@ export async function createDuel(
   await housekeeping(db);
   await getReady(db, me);
   if (rivalId) await requireFreeRival(db, rivalId);
-  return { id: await insertInvite(db, me, rivalId, target, starter) };
+  // Pierwszą grę zawsze zaczyna wyzwany (decyzja Bartosza 2026-12-01).
+  // Pole `starter` od starszych wersji aplikacji jest ignorowane.
+  return { id: await insertInvite(db, me, rivalId, target, "rival") };
 }
 
 /** Rozpoczyna przyjętą grę: zaczynający rzuca pierwszy. */

@@ -64,7 +64,7 @@ describe.skipIf(!url)("gry 1 na 1 w bazie", () => {
 
   it("zaproszenie w aplikacji: rywal widzi je i może odrzucić", async () => {
     const [b] = await opponents(db, ania);
-    const { id } = await createDuel(db, ania, { target: 101, starter: "me", rivalId: b.id });
+    const { id } = await createDuel(db, ania, { target: 101, rivalId: b.id });
     const inc = (await duelsMe(db, bartek)).incoming!;
     expect(inc).toMatchObject({ id, status: "pending", target: 101, inviteCode: null });
     expect(inc.inviter.name).toBe("Ania");
@@ -74,15 +74,17 @@ describe.skipIf(!url)("gry 1 na 1 w bazie", () => {
     expect((await getDuel(db, await requireProfile(db, ania), id)).status).toBe("declined");
   });
 
-  it("zły cel albo brak wyboru zaczynającego jest odrzucany", async () => {
-    await expect(createDuel(db, ania, { target: 150, starter: "me" })).rejects.toThrow(/do ilu/);
-    await expect(createDuel(db, ania, { target: 101 })).rejects.toThrow(/kto zaczyna/);
-    await expect(createDuel(db, obcy, { target: 101, starter: "me" })).rejects.toThrow(/nazwę/);
+  it("zły cel jest odrzucany", async () => {
+    await expect(createDuel(db, ania, { target: 150 })).rejects.toThrow(/do ilu/);
+    await expect(createDuel(db, obcy, { target: 101 })).rejects.toThrow(/nazwę/);
   });
 
   it("gra: serię wpisuje tylko gracz z kolejką; koniec, gdy ktoś zejdzie do 0", async () => {
     const [b] = await opponents(db, ania);
-    const { id } = await createDuel(db, ania, { target: 101, starter: "rival", rivalId: b.id });
+    // Zaczyna wyzwany – także gdy starsza wersja aplikacji prosi o „ja zaczynam”.
+    const fromOldApp = { target: 101, starter: "me", rivalId: b.id };
+    const { id } = await createDuel(db, ania, fromOldApp);
+    expect((await duelsMe(db, bartek)).incoming!.starterId).toBe(b.id);
     let duel = await acceptDuel(db, bartek, id);
     expect(duel.status).toBe("active");
     expect(duel.state!.players.map((p) => p.name)).toEqual(["Bartek", "Ania"]);
@@ -126,29 +128,31 @@ describe.skipIf(!url)("gry 1 na 1 w bazie", () => {
     const duel = await acceptDuel(db, ania, id);
     expect(duel.state!.players[0].name).toBe("Ania");
     // Trwa gra: nowego zaproszenia nie da się wysłać.
-    await expect(createDuel(db, ania, { target: 101, starter: "me" })).rejects.toThrow(/dokończ/);
+    await expect(createDuel(db, ania, { target: 101 })).rejects.toThrow(/dokończ/);
     await cancelDuel(db, bartek, id);
     expect((await getDuel(db, await requireProfile(db, ania), id)).status).toBe("cancelled");
   });
 
   it("link dla nowej osoby: podaje nazwę i od razu gra; potem jest na liście rywali", async () => {
-    const { id } = await createDuel(db, ania, { target: 201, starter: "me" });
+    const { id } = await createDuel(db, ania, { target: 201 });
     const duel = await getDuel(db, await requireProfile(db, ania), id);
     const code = duel.inviteCode!;
     expect(code).toMatch(/^[A-Z2-9]{8}$/);
-    expect(await invitePreview(db, gosc, code)).toMatchObject({ valid: true, profile: null, target: 201, inviter: { name: "Ania" } });
+    expect(await invitePreview(db, gosc, code)).toMatchObject({ valid: true, profile: null, target: 201, inviter: { name: "Ania" }, inviterStarts: false });
     await expect(acceptByCode(db, ania, code, {})).rejects.toThrow(/Twoje zaproszenie/);
     await expect(acceptByCode(db, gosc, code, {})).rejects.toThrow(/Podaj nazwę/);
     await acceptByCode(db, gosc, code.toLowerCase(), { name: "Marek", look: "color:3" });
     expect(await requireProfile(db, gosc)).toMatchObject({ name: "Marek", color: 3 });
     expect((await invitePreview(db, obcy, code)).valid).toBe(false);
-    expect((await duelsMe(db, gosc)).active?.id).toBe(id);
+    const active = (await duelsMe(db, gosc)).active!;
+    expect(active.id).toBe(id);
+    expect(active.state!.players[0].name).toBe("Marek");
     await cancelDuel(db, gosc, id);
   });
 
   it("zaproszenie wygasa po 10 minutach", async () => {
     const [b] = (await opponents(db, ania)).filter((o) => o.name === "Bartek");
-    const { id } = await createDuel(db, ania, { target: 101, starter: "me", rivalId: b.id });
+    const { id } = await createDuel(db, ania, { target: 101, rivalId: b.id });
     await db.query("update duels set created_at = now() - interval '11 minutes' where id = $1", [id]);
     expect((await duelsMe(db, bartek)).incoming).toBeNull();
     await expect(acceptDuel(db, bartek, id)).rejects.toThrow(/nieaktualne/);

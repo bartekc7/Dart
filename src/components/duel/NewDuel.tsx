@@ -14,19 +14,11 @@ import type { Opponent } from "@/lib/server/duels";
 import { useDuels } from "./DuelProvider";
 import { DuelIcon } from "@/components/ui/DuelIcon";
 
-type Starter = "me" | "rival" | "random";
-const STARTERS: { value: Starter; label: string }[] = [
-  { value: "me", label: "Ja" },
-  { value: "rival", label: "Rywal" },
-  { value: "random", label: "🎲 Losuj" },
-];
-
-/** Nowy pojedynek: do ilu, kto zaczyna i kogo zaprosić (zaproszenie wyskakuje w jego aplikacji). */
+/** Nowy pojedynek: do ilu i kogo zaprosić (zaczyna zawsze zaproszony) (zaproszenie wyskakuje w jego aplikacji). */
 export function NewDuel({ focusId }: { focusId?: string }) {
   const duels = useDuels();
   const router = useRouter();
   const [target, setTarget] = useState<number>(101);
-  const [starter, setStarter] = useState<Starter>("me");
   const [list, setList] = useState<Opponent[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -80,7 +72,7 @@ export function NewDuel({ focusId }: { focusId?: string }) {
     setBusy(rivalId ?? "link");
     setError(null);
     try {
-      const { id } = await api<{ id: string }>("/api/duels", { body: { target, starter, rivalId } });
+      const { id } = await api<{ id: string }>("/api/duels", { body: { target, rivalId } });
       router.push(`/1na1/${id}`);
     } catch (e) {
       setError((e as ApiError).message);
@@ -92,23 +84,15 @@ export function NewDuel({ focusId }: { focusId?: string }) {
     <>
       <AppHeader title="Nowy pojedynek" backHref="/1na1" />
       <div className="flex flex-col gap-5">
-        <p className="-mt-3 text-sm text-muted">Gra towarzyska 1 na 1. Nie wpływa na ranking ligi.</p>
+        <p className="-mt-3 text-sm text-muted">
+          Gra towarzyska 1 na 1. Nie wpływa na ranking ligi. Zaczyna zaproszona osoba.
+        </p>
         <section className="flex flex-col gap-2">
           <h2 className="text-sm font-semibold uppercase tracking-wider text-muted">Gramy do</h2>
           <div className="grid grid-cols-4 gap-2" role="group" aria-label="Gramy do">
             {DUEL_TARGETS.map((t) => (
               <Chip key={t} on={t === target} onClick={() => setTarget(t)}>
                 {t}
-              </Chip>
-            ))}
-          </div>
-        </section>
-        <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-muted">Kto zaczyna</h2>
-          <div className="grid grid-cols-3 gap-2" role="group" aria-label="Kto zaczyna">
-            {STARTERS.map((s) => (
-              <Chip key={s.value} on={s.value === starter} onClick={() => setStarter(s.value)}>
-                {s.label}
               </Chip>
             ))}
           </div>
