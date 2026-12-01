@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
+import { pollDelay } from "./backoff";
 
 /** Gdy trwa gra: zmiany u innych widać po ok. 1–2 s. */
 export const FAST_POLL_MS = 1500;
@@ -32,6 +33,7 @@ export function usePoll<T>(path: string | null, everyMs: number | ((data: T | nu
     let alive = true;
     let busy = false;
     let data: T | null = null;
+    let failures = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     async function tick() {
@@ -42,6 +44,7 @@ export function usePoll<T>(path: string | null, everyMs: number | ((data: T | nu
         busy = true;
         try {
           data = await api<T>(path!);
+          failures = 0;
           const json = JSON.stringify(data);
           // Ten sam wynik = bez ponownego renderowania.
           if (alive && json !== last.current) {
@@ -50,13 +53,14 @@ export function usePoll<T>(path: string | null, everyMs: number | ((data: T | nu
           }
         } catch (e) {
           last.current = null;
+          failures++;
           if (alive) setState({ status: "error", error: e as ApiError });
         } finally {
           busy = false;
         }
       }
       const ms = typeof interval.current === "function" ? interval.current(data) : interval.current;
-      if (alive) timer = setTimeout(tick, ms);
+      if (alive) timer = setTimeout(tick, pollDelay(ms, failures));
     }
 
     const now = () => document.visibilityState === "visible" && tick();

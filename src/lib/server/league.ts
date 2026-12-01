@@ -63,6 +63,9 @@ export function newJoinCode(length = 8): string {
   return Array.from(bytes, (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join("");
 }
 
+/** Jak często odświeżamy „ostatnio widziany” telefonu (panel admina, nieaktywne ligi). */
+export const LAST_SEEN_EVERY = "5 minutes";
+
 export function newDeviceToken(): string {
   return randomBytes(32).toString("base64url");
 }
@@ -183,7 +186,11 @@ export async function whoAmI(db: Db, token: string | undefined): Promise<Me | nu
   );
   const r = rows[0];
   if (!r) return null;
-  await db.query("update devices set last_seen = now() where token_hash = $1", [hashToken(token)]);
+  // „Ostatnio widziany” wystarczy z dokładnością do kilku minut. Telefon pyta serwer
+  // co kilka sekund, więc bez tego warunku baza dostawałaby ciągłe zapisy.
+  await db.query(`update devices set last_seen = now() where token_hash = $1 and last_seen < now() - interval '${LAST_SEEN_EVERY}'`, [
+    hashToken(token),
+  ]);
   return {
     league: { id: r.league_id, name: r.league_name, joinCode: r.join_code, entryMode: toEntryMode(r.entry_mode), hasRecoveryCode: r.has_recovery },
     member: { id: r.id, name: r.name, isOrganizer: r.is_organizer, hasDevice: true, color: r.color, icon: r.icon ?? null, active: true },
