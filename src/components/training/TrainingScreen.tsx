@@ -26,6 +26,7 @@ import { RulesSheet } from "./RulesSheet";
 import { useMyTrainings } from "./useTrainings";
 import { forgetTraining, useTrainingSync } from "./useTrainingSync";
 import { TrainingConflict } from "./TrainingConflict";
+import { TrainingInsights } from "./TrainingInsights";
 
 const num = (n: number) => n.toFixed(1).replace(".", ",");
 const buzz = (ms: number | number[]) => {
@@ -591,10 +592,6 @@ function Finished({
   const me = { id: training.id, mode: s.mode, variant, score, data: s };
   const prevBest = before ? isTrainingRecord(before, me) : null;
   const prevSeries = before && s.mode === "free" ? isFreeSeriesRecord(before, training.id, s.darts) : null;
-  const withThis: TrainingRecord[] | null = before
-    ? [...before, { ...me, data: s, startedAt: s.startedAt, finishedAt: endedAt }]
-    : null;
-  const stats = withThis ? trainingStats(withThis, s.mode, variant) : null;
   const minutes = Math.max(1, Math.round((endedAt - s.startedAt) / 60000));
 
   const tiles: { label: string; value: string; gold?: boolean }[] = [];
@@ -657,12 +654,7 @@ function Finished({
           </div>
         ))}
       </dl>
-      {stats && stats.count > 1 && stats.recentAvg !== null && (
-        <p className="rounded-2xl bg-surface px-4 py-3 ring-1 ring-line">
-          Ostatnie {Math.min(stats.count, 10)} treningów: śr. <strong>{formatAvg(s.mode, stats.recentAvg)}</strong>
-          {stats.trend !== null && <Trend mode={s.mode} trend={stats.trend} />}
-        </p>
-      )}
+      <TrainingInsights state={s} id={training.id} previous={before} />
       <div className="mt-auto flex flex-col gap-2 pt-2">
         {pending && save.status !== "saved" && (
           <div role="alert" className="flex flex-col gap-2 rounded-2xl bg-surface-2 p-3 ring-1 ring-line">
