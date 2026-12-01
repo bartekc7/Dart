@@ -67,12 +67,32 @@ export function useStoredGame(): [GameState | null | undefined, (v: GameState | 
   const game = raw === undefined ? undefined : isGameState(raw) ? raw : null;
   return [game, set as (v: GameState | null) => void];
 }
-/** Trwający trening solo (ten telefon). */
+/**
+ * Trwający trening solo. Żyje w telefonie (działa bez sieci), a kopia w toku jest
+ * synchronizowana z serwerem, żeby dało się go dokończyć na innym urządzeniu gracza.
+ */
 export interface StoredTraining {
   id: string;
   state: TrainingState;
+  /** Wersja z serwera, na której opierają się zmiany (null = serwer nie miał treningu). Brak = zapis sprzed synchronizacji. */
+  base?: { id: string; rev: number } | null;
+  /** Zmiany tego urządzenia, których serwer jeszcze nie ma. */
+  dirty?: boolean;
+  /** Trening zmienił się też na innym urządzeniu – czekamy na wybór gracza (server null = tam zakończony/przerwany). */
+  conflict?: { server: { id: string; state: TrainingState; rev: number; updatedAt: number } | null };
 }
-export const useStoredTraining = () => useStored<StoredTraining>("dart:training");
+export const TRAINING_KEY = "dart:training";
+export const useStoredTraining = () => useStored<StoredTraining>(TRAINING_KEY);
+export const readStoredTraining = () => read<StoredTraining>(TRAINING_KEY);
+export const writeStoredTraining = (v: StoredTraining | null) => write(TRAINING_KEY, v);
+
+/** Treningi przerwane / odrzucone na tym urządzeniu, których serwer może jeszcze nie skasować (brak sieci). */
+const GONE_KEY = "dart:trainingGone";
+export const readGoneTrainings = () => {
+  const v = read<string[]>(GONE_KEY);
+  return Array.isArray(v) ? v : [];
+};
+export const writeGoneTrainings = (ids: string[]) => write(GONE_KEY, ids.length ? ids.slice(0, 20) : null);
 
 /** Tryby treningu, których zasady ktoś już widział (przy pierwszym razie pokazujemy je same). */
 export const useSeenTrainingHelp = () => useStored<string[]>("dart:trainingHelpSeen");
