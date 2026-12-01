@@ -24,6 +24,8 @@ import { useWakeLock } from "@/lib/useWakeLock";
 import { trackEvent } from "@/lib/track";
 import { RulesSheet } from "./RulesSheet";
 import { useMyTrainings } from "./useTrainings";
+import { forgetTraining, useTrainingSync } from "./useTrainingSync";
+import { TrainingConflict } from "./TrainingConflict";
 
 const num = (n: number) => n.toFixed(1).replace(".", ",");
 const buzz = (ms: number | number[]) => {
@@ -32,19 +34,34 @@ const buzz = (ms: number | number[]) => {
   } catch {}
 };
 
-/** Treningi solo: wybór trybu → trening → podsumowanie. Trwający trening żyje w telefonie. */
+/**
+ * Treningi solo: wybór trybu → trening → podsumowanie. Trwający trening żyje w telefonie
+ * (działa bez sieci), a jego kopia na serwerze pozwala dokończyć go na innym urządzeniu.
+ */
 export function TrainingScreen() {
   const { state } = useLeague();
   const [raw, setStored] = useStoredTraining();
   const trainings = useMyTrainings();
   // Zapis ze starszej wersji aplikacji (inny kształt) traktujemy jak brak treningu.
   const stored = raw && isTrainingState(raw.state) ? raw : raw === undefined ? undefined : null;
+  const playing = !!stored && !isTrainingOver(stored.state);
+  useTrainingSync(playing);
 
   if (stored === undefined) return <Loading />;
+  if (stored?.conflict) return <TrainingConflict training={stored} onResolve={setStored} />;
   // Trwający trening żyje w telefonie i nie potrzebuje sieci: pokazujemy go,
   // nawet gdy liga jeszcze się wczytuje albo nie da się jej wczytać (słaby zasięg).
-  if (stored && !isTrainingOver(stored.state))
-    return <Play training={stored} onChange={(s) => setStored({ ...stored, state: s })} onCancel={() => setStored(null)} />;
+  if (stored && playing)
+    return (
+      <Play
+        training={stored}
+        onChange={(s) => setStored({ ...stored, state: s, dirty: true })}
+        onCancel={() => {
+          forgetTraining(stored.id);
+          setStored(null);
+        }}
+      />
+    );
   if (stored)
     return (
       <Finished
@@ -52,8 +69,14 @@ export function TrainingScreen() {
         list={trainings.list}
         reload={trainings.reload}
         onAgain={() => start(stored.state.mode, stored.state.mode === "aim" ? stored.state.target : undefined)}
-        onUndo={() => setStored({ ...stored, state: undoTraining(stored.state) })}
-        onDone={() => setStored(null)}
+        // Zapisany trening zniknął już z serwera jako „w toku” – po cofnięciu wraca tam od nowa.
+        onUndo={(saved) =>
+          setStored({ ...stored, state: undoTraining(stored.state), dirty: true, base: saved ? null : stored.base })
+        }
+        onDone={() => {
+          forgetTraining(stored.id);
+          setStored(null);
+        }}
       />
     );
   if (state.status === "loading") return <Loading />;
@@ -76,7 +99,8 @@ export function TrainingScreen() {
   );
 
   function start(mode: TrainingMode, target?: AimTarget) {
-    setStored({ id: newId(), state: startTraining(mode, target) });
+    if (stored) forgetTraining(stored.id);
+    setStored({ id: newId(), state: startTraining(mode, target), base: null, dirty: true });
     trackEvent("training_start");
   }
 }
@@ -517,7 +541,7 @@ function Finished({
   list: TrainingRecord[] | null;
   reload: () => Promise<void>;
   onAgain: () => void;
-  onUndo: () => void;
+  onUndo: (saved: boolean) => void;
   onDone: () => void;
 }) {
   const s = training.state;
@@ -686,7 +710,7 @@ function Finished({
           type="button"
           onClick={async () => {
             await api(`/api/trainings/${encodeURIComponent(training.id)}`, { method: "DELETE" }).catch(() => {});
-            onUndo();
+            onUndo(save.status === "saved");
           }}
           className="py-1 text-sm text-muted"
         >

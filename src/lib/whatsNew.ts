@@ -10,13 +10,24 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
-    id: "2026-12-01-2",
+    id: "2026-12-01-3",
     date: "1 grudnia",
     items: [
       {
         icon: "📡",
         title: "Pewniejsze wczytywanie ligi",
         text: "Ekran „Nie udało się wczytać ligi” przy wejściu do aplikacji nie powinien już wyskakiwać. Gdy sieć albo serwer chwilę się zastanawiają, aplikacja po prostu dłużej się ładuje i sama próbuje jeszcze raz, a bez połączenia pokazuje ostatnio wczytany ranking i odświeża go, gdy sieć wróci.",
+      },
+    ],
+  },
+  {
+    id: "2026-12-01-2",
+    date: "1 grudnia",
+    items: [
+      {
+        icon: "🔄",
+        title: "Trening na każdym Twoim urządzeniu",
+        text: "Zaczęty trening widać teraz także na Twoim drugim urządzeniu (np. telefon i komputer) – „Wróć do treningu” pozwala go tam dokończyć. Bez internetu trening działa jak dotąd i dogra się później. Gdy rzucisz na obu naraz, aplikacja zapyta, którą wersję zachować.",
       },
     ],
   },
