@@ -16,7 +16,7 @@ export const RELEASES: WhatsNewRelease[] = [
       {
         icon: "📡",
         title: "Pewniejsze wczytywanie ligi",
-        text: "Ekran „Nie udało się wczytać ligi” przy wejściu do aplikacji nie powinien już wyskakiwać. Gdy sieć albo serwer chwilę się zastanawiają, aplikacja po cichu próbuje jeszcze raz, a bez połączenia pokazuje ostatnio wczytany ranking z godziną i sama odświeża go, gdy sieć wróci.",
+        text: "Ekran „Nie udało się wczytać ligi” przy wejściu do aplikacji nie powinien już wyskakiwać. Gdy sieć albo serwer chwilę się zastanawiają, aplikacja po prostu dłużej się ładuje i sama próbuje jeszcze raz, a bez połączenia pokazuje ostatnio wczytany ranking i odświeża go, gdy sieć wróci.",
       },
     ],
   },

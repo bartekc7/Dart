@@ -5,7 +5,7 @@ import { ApiError } from "./api";
  * wybudzeniu aplikacji z tła często przez chwilę nie ma jeszcze sieci,
  * a świeżo uruchomiony serwer potrafi raz odpowiedzieć błędem.
  */
-export const RETRY_DELAYS = [500, 1200, 2500];
+export const RETRY_DELAYS = [500, 1000, 2000, 3000, 4000];
 
 /** Czy warto spróbować jeszcze raz: brak sieci, przekroczony czas albo błąd serwera (5xx poza „brak bazy”). */
 export function isRetryable(e: unknown): boolean {

@@ -39,31 +39,3 @@ export function LoadError({ message, noDatabase }: { message: string; noDatabase
   );
 }
 
-/** Pasek nad ekranem, gdy serwer chwilowo nie odpowiada i pokazujemy ostatnie znane dane ligi. */
-export function OfflineNotice() {
-  const { state, refresh } = useLeague();
-  const [busy, setBusy] = useState(false);
-  if (state.status !== "ready" || state.offlineSince === undefined) return null;
-  const time = new Date(state.offlineSince).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
-  return (
-    <button
-      type="button"
-      disabled={busy}
-      onClick={async () => {
-        setBusy(true);
-        try {
-          await refresh();
-        } finally {
-          setBusy(false);
-        }
-      }}
-      className="wide flex items-center gap-2 rounded-2xl bg-cream/10 px-4 py-2 text-left text-sm ring-1 ring-cream/30"
-      role="status"
-    >
-      <span aria-hidden>📡</span>
-      <span className="flex-1">
-        Brak połączenia – pokazuję dane z {time}. {busy ? "Łączę…" : "Dotknij, by odświeżyć."}
-      </span>
-    </button>
-  );
-}

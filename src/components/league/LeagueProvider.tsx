@@ -73,8 +73,10 @@ export function LeagueProvider({ children }: { children: ReactNode }) {
     };
   }, [refresh]);
 
-  // Bez połączenia: co chwilę próbujemy po cichu wczytać świeże dane.
-  const offline = state.status === "ready" && state.offlineSince !== undefined;
+  // Bez połączenia (pokazujemy ostatnie znane dane albo ekran błędu): co chwilę
+  // próbujemy po cichu wczytać świeże dane – bez dodatkowych przycisków.
+  const offline =
+    (state.status === "ready" && state.offlineSince !== undefined) || (state.status === "error" && !state.noDatabase);
   useEffect(() => {
     if (!offline) return;
     const t = setInterval(() => {
