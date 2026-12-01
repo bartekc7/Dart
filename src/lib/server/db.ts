@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Pool, type PoolClient } from "pg";
 import { restoreRemovedResults } from "./repair";
 
@@ -14,6 +15,26 @@ export function databaseUrl(): string | undefined {
   return process.env.DATABASE_URL ?? process.env.POSTGRES_URL;
 }
 
+/**
+ * Adres z Neon ma `sslmode=require`. Biblioteka pg i tak traktuje go jak
+ * `verify-full` (pełne sprawdzanie certyfikatu), ale przy każdym starcie wypisuje
+ * długie ostrzeżenie, które zaśmieca listę błędów w Vercelu. Wpisujemy więc
+ * `verify-full` jawnie – połączenie działa dokładnie tak samo, bez ostrzeżenia.
+ */
+export function connectionUrl(url: string): string {
+  try {
+    const u = new URL(url);
+    const mode = u.searchParams.get("sslmode");
+    if (mode === "prefer" || mode === "require" || mode === "verify-ca") {
+      u.searchParams.set("sslmode", "verify-full");
+      return u.toString();
+    }
+  } catch {
+    // Nietypowy adres – zostawiamy bez zmian.
+  }
+  return url;
+}
+
 export class NoDatabaseError extends Error {
   constructor() {
     super("Baza danych nie jest podłączona (brak DATABASE_URL).");
@@ -23,7 +44,7 @@ export class NoDatabaseError extends Error {
 export async function getDb(): Promise<Pool> {
   const url = databaseUrl();
   if (!url) throw new NoDatabaseError();
-  if (!pool) pool = new Pool({ connectionString: url, max: 3 });
+  if (!pool) pool = new Pool({ connectionString: connectionUrl(url), max: 3 });
   schemaReady ??= ensureSchema(pool).catch((e) => {
     schemaReady = null;
     throw e;
@@ -189,7 +210,35 @@ create table if not exists server_errors (
   source text
 );
 create index if not exists server_errors_at on server_errors (at desc);
+-- Szybsze wyszukiwanie po graczu: wyniki gier (karta gracza, „Twoje ostatnie gry”,
+-- statystyki) i telefony gracza (lista graczy, usuwanie).
+create index if not exists game_results_member on game_results (member_id);
+create index if not exists devices_member on devices (member_id);
+-- Wersja schematu: gdy się zgadza, przy starcie nie trzeba nic zakładać ani naprawiać.
+create table if not exists schema_meta (
+  key text primary key,
+  value text not null
+);
 `;
+
+/**
+ * Odcisk schematu (i naprawy). Zmienia się sam przy każdej zmianie SCHEMA albo REPAIR_VERSION,
+ * więc nowe tabele i kolumny zawsze zostaną założone – nie trzeba pamiętać o numerze wersji.
+ */
+const REPAIR_VERSION = "1";
+export const SCHEMA_VERSION = createHash("sha256").update(SCHEMA).update(REPAIR_VERSION).digest("hex").slice(0, 16);
+
+/** Czy baza ma już aktualny schemat (jedno szybkie zapytanie zamiast kilkudziesięciu poleceń). */
+async function schemaIsCurrent(db: Db): Promise<boolean> {
+  try {
+    const { rows } = await db.query("select value from schema_meta where key = 'schema'");
+    return rows[0]?.value === SCHEMA_VERSION;
+  } catch (e) {
+    // Brak tabeli (pierwsze uruchomienie po tej zmianie albo pusta baza) – zakładamy wszystko.
+    if ((e as { code?: unknown } | null)?.code === "42P01") return false;
+    throw e;
+  }
+}
 
 /**
  * Stały klucz blokady doradczej na zakładanie tabel. Kilka świeżo uruchomionych
@@ -208,12 +257,18 @@ export function isTransientDbError(e: unknown): boolean {
 }
 
 export async function ensureSchema(db: Db, delays: number[] = [150, 400, 900]) {
+  if (await schemaIsCurrent(db)) return;
   for (let attempt = 0; ; attempt++) {
     try {
       // Jedno zapytanie z wieloma poleceniami = jedna transakcja, więc blokada
       // trzyma do końca zakładania tabel i sama się zwalnia.
       await db.query(`select pg_advisory_xact_lock(${SCHEMA_LOCK_KEY});\n${SCHEMA}`);
       await restoreRemovedResults(db);
+      await db.query(
+        `insert into schema_meta (key, value) values ('schema', $1)
+         on conflict (key) do update set value = excluded.value`,
+        [SCHEMA_VERSION],
+      );
       return;
     } catch (e) {
       const wait = delays[attempt];
