@@ -191,9 +191,36 @@ create table if not exists server_errors (
 create index if not exists server_errors_at on server_errors (at desc);
 `;
 
-export async function ensureSchema(db: Db) {
-  await db.query(SCHEMA);
-  await restoreRemovedResults(db);
+/**
+ * Stały klucz blokady doradczej na zakładanie tabel. Kilka świeżo uruchomionych
+ * funkcji naraz (aplikacja przy starcie wysyła kilka żądań równolegle) robiło
+ * `alter table …` jednocześnie i Postgres zgłaszał „deadlock detected” – telefon
+ * pokazywał wtedy „Nie udało się wczytać ligi”. Z blokadą robią to po kolei.
+ */
+export const SCHEMA_LOCK_KEY = 4_771_501;
+
+/** Błędy, po których to samo zapytanie zwykle udaje się chwilę później. */
+const TRANSIENT_CODES = new Set(["40P01", "40001", "55P03", "57P01", "08006", "08003"]);
+
+export function isTransientDbError(e: unknown): boolean {
+  const code = (e as { code?: unknown } | null)?.code;
+  return typeof code === "string" && TRANSIENT_CODES.has(code);
+}
+
+export async function ensureSchema(db: Db, delays: number[] = [150, 400, 900]) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      // Jedno zapytanie z wieloma poleceniami = jedna transakcja, więc blokada
+      // trzyma do końca zakładania tabel i sama się zwalnia.
+      await db.query(`select pg_advisory_xact_lock(${SCHEMA_LOCK_KEY});\n${SCHEMA}`);
+      await restoreRemovedResults(db);
+      return;
+    } catch (e) {
+      const wait = delays[attempt];
+      if (wait === undefined || !isTransientDbError(e)) throw e;
+      await new Promise((r) => setTimeout(r, wait + Math.random() * wait));
+    }
+  }
 }
 
 export async function inTransaction<T>(db: Pool, fn: (c: PoolClient) => Promise<T>): Promise<T> {

@@ -28,7 +28,7 @@ export function HomeScreen() {
     return (
       <>
         <HomeHeader />
-        <WhatsNewPopup />
+          <WhatsNewPopup />
         <DuelBanner />
         <Welcome />
       </>
