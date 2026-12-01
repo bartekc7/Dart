@@ -6,7 +6,7 @@ import { Ranking } from "@/components/game/Ranking";
 import { useLeague } from "./LeagueProvider";
 import { LiveBanners } from "@/components/live/LiveBanners";
 import { MyGames } from "./MyGames";
-import { LoadError, Loading } from "./StatusScreens";
+import { LoadError, Loading, OfflineNotice } from "./StatusScreens";
 import { InstallHint } from "@/components/InstallHint";
 import { HomeHeader } from "./HomeHeader";
 import { Welcome } from "./Welcome";
@@ -28,6 +28,7 @@ export function HomeScreen() {
     return (
       <>
         <HomeHeader />
+        <OfflineNotice />
         <WhatsNewPopup />
         <DuelBanner />
         <Welcome />
@@ -38,6 +39,7 @@ export function HomeScreen() {
   return (
     <>
       <HomeHeader me={me} />
+      <OfflineNotice />
       <WhatsNewPopup />
 
       {/* Telefon: jedna kolumna (baner, nowa gra, ranking, ostatnie gry).

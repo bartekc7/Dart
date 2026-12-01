@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-01-2",
+    date: "1 grudnia",
+    items: [
+      {
+        icon: "📡",
+        title: "Pewniejsze wczytywanie ligi",
+        text: "Ekran „Nie udało się wczytać ligi” przy wejściu do aplikacji nie powinien już wyskakiwać. Gdy sieć albo serwer chwilę się zastanawiają, aplikacja po cichu próbuje jeszcze raz, a bez połączenia pokazuje ostatnio wczytany ranking z godziną i sama odświeża go, gdy sieć wróci.",
+      },
+    ],
+  },
+  {
     id: "2026-12-01",
     date: "1 grudnia",
     items: [

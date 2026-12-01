@@ -1,8 +1,10 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, ApiError } from "@/lib/api";
 import { playerColor } from "@/lib/colors";
+import { loadLeagueCache, saveLeagueCache, stateAfterFailure, type LoadState } from "@/lib/leagueCache";
+import { withRetry } from "@/lib/retry";
 import type { RankingRow } from "@/lib/game/history";
 import type { EntryMode } from "@/lib/game/types";
 import type { Me, Member, MyGame } from "@/lib/server/league";
@@ -16,49 +18,70 @@ export interface LeagueData {
   myGames: MyGame[];
 }
 
-type State =
-  | { status: "loading" }
-  | { status: "ready"; data: LeagueData }
-  | { status: "error"; message: string; noDatabase: boolean };
+type State = LoadState<LeagueData>;
 
 const LeagueContext = createContext<{ state: State; refresh: () => Promise<void> } | null>(null);
 
 const EMPTY: LeagueData = { me: null, members: [], inactive: [], ranking: { rows: [], games: 0 }, myGames: [] };
 
+/** Co ile ponawiać wczytanie, gdy pokazujemy ostatnie znane dane. */
+const OFFLINE_RETRY_MS = 15_000;
+
 export function LeagueProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>({ status: "loading" });
+  // Numer ostatniego żądania: wynik starszego (np. wolniejszego) nie nadpisuje nowszego.
+  const seq = useRef(0);
 
   const refresh = useCallback(async () => {
+    const mine = ++seq.current;
     try {
-      const data = await api<Partial<LeagueData>>("/api/league");
-      setState({ status: "ready", data: { ...EMPTY, ...data } });
+      // Ciche ponowienia: po wybudzeniu telefonu sieć albo serwer potrafią chwilę „dochodzić do siebie”.
+      const data = await withRetry(() => api<Partial<LeagueData>>("/api/league"));
+      if (mine !== seq.current) return;
+      const full = { ...EMPTY, ...data };
+      saveLeagueCache(full);
+      setState({ status: "ready", data: full });
     } catch (e) {
-      const err = e as ApiError;
-      setState({ status: "error", message: err.message, noDatabase: err.code === "no_database" });
+      if (mine !== seq.current) return;
+      const err = e instanceof ApiError ? e : new ApiError("Coś poszło nie tak.", 0);
+      setState((prev) => stateAfterFailure(prev, err, loadLeagueCache<LeagueData>(), EMPTY));
     }
   }, []);
 
   useEffect(() => {
-    let alive = true;
-    api<Partial<LeagueData>>("/api/league")
-      .then((data) => alive && setState({ status: "ready", data: { ...EMPTY, ...data } }))
-      .catch((e: ApiError) =>
-        alive && setState({ status: "error", message: e.message, noDatabase: e.code === "no_database" }),
-      );
+    const counter = seq;
+    const t = setTimeout(() => void refresh(), 0);
     return () => {
-      alive = false;
+      clearTimeout(t);
+      counter.current++; // wynik po odmontowaniu już nas nie interesuje
     };
-  }, []);
+  }, [refresh]);
 
   // Telefon wraca z tła albo karta znów jest widoczna: ranking mógł się zmienić
   // (np. grę policzył inny telefon), więc pobieramy stan ligi od nowa.
+  // Po odzyskaniu sieci też.
   useEffect(() => {
     const onVisible = () => {
-      if (document.visibilityState === "visible") refresh();
+      if (document.visibilityState === "visible") void refresh();
     };
+    const onOnline = () => void refresh();
     document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", onOnline);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", onOnline);
+    };
   }, [refresh]);
+
+  // Bez połączenia: co chwilę próbujemy po cichu wczytać świeże dane.
+  const offline = state.status === "ready" && state.offlineSince !== undefined;
+  useEffect(() => {
+    if (!offline) return;
+    const t = setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, OFFLINE_RETRY_MS);
+    return () => clearInterval(t);
+  }, [offline, refresh]);
 
   return <LeagueContext.Provider value={{ state, refresh }}>{children}</LeagueContext.Provider>;
 }
