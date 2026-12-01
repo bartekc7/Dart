@@ -5,11 +5,12 @@ import { Loading } from "@/components/league/StatusScreens";
 import { RECORD_COLOR } from "@/components/achievements/AchievementToasts";
 import { ButtonLink } from "@/components/ui/Button";
 import {
-  AIM_TARGETS, dartsWord, formatScore, freeSummary, freeTotals, FREE_RECORD_MIN_DARTS, MODE_BY_ID, MODES, trainingStats,
+  AIM_TARGETS, dartsWord, formatScore, freeSummary, freeTotals, FREE_RECORD_MIN_DARTS, isTrainingState, MODE_BY_ID, MODES, trainingStats,
   variantLabel, type TrainingMode, type TrainingRecord,
 } from "@/lib/training";
 import { formatAvg, Trend } from "./TrainingScreen";
 import { useMyTrainings } from "./useTrainings";
+import { TrainingInsights } from "./TrainingInsights";
 
 type Tab = { mode: TrainingMode; variant: string };
 
@@ -120,7 +121,7 @@ export function MyTrainings() {
             </h2>
             <ul className="flex flex-col gap-1.5">
               {recent.map((t) => (
-                <li key={t.id} className="flex items-center gap-3 rounded-2xl bg-surface px-4 py-2.5 ring-1 ring-line">
+                <Item key={t.id} t={t} list={list}>
                   <span className="flex-1">{when(t.finishedAt)}</span>
                   <span
                     className="font-mono font-bold tabular-nums"
@@ -129,7 +130,7 @@ export function MyTrainings() {
                     {formatScore(t.mode, t.score)}
                     {t.id === stats.best?.id && " 👑"}
                   </span>
-                </li>
+                </Item>
               ))}
             </ul>
           </section>
@@ -189,7 +190,7 @@ function FreeStats({ list }: { list: TrainingRecord[] }) {
             const sum = freeSummary(t.data.mode === "free" ? t.data.darts : []);
             const best = t.id === stats.best?.id;
             return (
-              <li key={t.id} className="flex items-center gap-3 rounded-2xl bg-surface px-4 py-2.5 ring-1 ring-line">
+              <Item key={t.id} t={t} list={list}>
                 <span className="flex-1">
                   {when(t.finishedAt)}
                   <span className="block text-sm text-muted">
@@ -201,12 +202,41 @@ function FreeStats({ list }: { list: TrainingRecord[] }) {
                   {formatScore("free", t.score)}
                   {best && " 👑"}
                 </span>
-              </li>
+              </Item>
             );
           })}
         </ul>
       </section>
     </>
+  );
+}
+
+/** Trening na liście: dotknięcie rozwija jego podsumowanie (tarcza, mocne i słabe strony). */
+function Item({ t, list, children }: { t: TrainingRecord; list: TrainingRecord[]; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const ok = !!t.data && isTrainingState(t.data);
+  return (
+    <li className="rounded-2xl bg-surface ring-1 ring-line">
+      <button
+        type="button"
+        disabled={!ok}
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left"
+      >
+        {children}
+        {ok && (
+          <span aria-hidden className={`text-muted transition-transform ${open ? "rotate-90" : ""}`}>
+            ›
+          </span>
+        )}
+      </button>
+      {open && ok && (
+        <div className="border-t border-line px-3 pt-3 pb-3">
+          <TrainingInsights state={t.data} id={t.id} previous={list.filter((x) => x.finishedAt < t.finishedAt)} />
+        </div>
+      )}
+    </li>
   );
 }
 

@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-01-4",
+    date: "1 grudnia",
+    items: [
+      {
+        icon: "🗺️",
+        title: "Podsumowanie po treningu",
+        text: "Po treningu widzisz, co poszło dobrze, a co do poprawy. W „Dookoła tarczy” kolorowa tarcza pokazuje, ile rzutek zabrało każde pole (niebieskie – szybko, czerwone – wolno), a w Swobodnym – gdzie lądowały rzutki. Celowanie pokazuje celność w kolejnych dziesiątkach rzutek, a Kończenie – które końcówki wchodzą. Do tego porównanie ze średnią z poprzednich treningów. Starsze treningi otworzysz dotknięciem w „Moich treningach”.",
+      },
+    ],
+  },
+  {
     id: "2026-12-01-3",
     date: "1 grudnia",
     items: [
