@@ -112,6 +112,16 @@ update members m set color_idx = (select count(*) from members x where x.league_
  where m.color_idx is null and m.icon is null;
 create unique index if not exists members_league_icon on members (league_id, icon) where icon is not null;
 create index if not exists trainings_member on trainings (member_id, finished_at desc);
+-- Trening solo w toku: kopia z telefonu, żeby dało się go dokończyć na innym urządzeniu
+-- tego samego gracza. Jeden na gracza; nie liczy się nigdzie, dopóki nie trafi do trainings.
+create table if not exists training_live (
+  member_id text primary key references members(id) on delete cascade,
+  league_id text not null references leagues(id) on delete cascade,
+  id text not null,
+  data jsonb not null,
+  rev integer not null,
+  updated_at timestamptz not null default now()
+);
 -- Gry 1 na 1 (towarzyskie, poza ligą). Profil: gracz ligi (member_id) albo gość spoza ligi.
 create table if not exists duel_profiles (
   id text primary key,

@@ -8,6 +8,7 @@ import { isGameOver } from "@/lib/game/engine";
 import { removeLive } from "@/lib/live/publish";
 import { useStoredGame, useStoredTraining } from "@/lib/game/storage";
 import { DuelButton } from "@/components/duel/DuelHome";
+import { useTrainingSync } from "@/components/training/useTrainingSync";
 
 export function HomeActions() {
   const [game, setGame] = useStoredGame();
@@ -81,6 +82,8 @@ export function HomeActions() {
  */
 function TrainingButton() {
   const [training] = useStoredTraining();
+  // Trening rozpoczęty na innym urządzeniu gracza też pokazuje „Wróć do treningu”.
+  useTrainingSync(false);
   return (
     <div className="grid grid-cols-2 gap-2">
       <ButtonLink href="/trening" variant="secondary" className="min-h-12 px-2 text-base">

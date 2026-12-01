@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-01-2",
+    date: "1 grudnia",
+    items: [
+      {
+        icon: "🔄",
+        title: "Trening na każdym Twoim urządzeniu",
+        text: "Zaczęty trening widać teraz także na Twoim drugim urządzeniu (np. telefon i komputer) – „Wróć do treningu” pozwala go tam dokończyć. Bez internetu trening działa jak dotąd i dogra się później. Gdy rzucisz na obu naraz, aplikacja zapyta, którą wersję zachować.",
+      },
+    ],
+  },
+  {
     id: "2026-12-01",
     date: "1 grudnia",
     items: [
