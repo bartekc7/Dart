@@ -17,7 +17,7 @@ import { duelForm, duelRecords, duelTotals, headToHead, type DuelTotals, type Fi
 import type { PlayerForm } from "../game/form";
 import type { RecordsState } from "../game/records";
 import type { Db } from "./db";
-import { cleanName, hashToken, listMembers, newJoinCode, UserError, whoAmI, type Member } from "./league";
+import { cleanName, hashToken, LAST_SEEN_EVERY, listMembers, newJoinCode, UserError, whoAmI, type Me, type Member } from "./league";
 
 /*
  * Gry 1 na 1: towarzyskie, poza ligą, z osobnymi statystykami.
@@ -68,16 +68,20 @@ export async function profileForMember(db: Db, m: Pick<Member, "id" | "name" | "
 }
 
 /** Kim jest ten telefon w grach 1 na 1 (null = jeszcze nikim). */
-export async function myProfile(db: Db, token: string | undefined): Promise<DuelProfile | null> {
+export async function myProfile(db: Db, token: string | undefined, known?: Me | null): Promise<DuelProfile | null> {
   if (!token) return null;
-  const me = await whoAmI(db, token);
+  // `known` = wynik whoAmI, jeśli wywołujący już go ma (oszczędza zapytanie).
+  const me = known === undefined ? await whoAmI(db, token) : known;
   if (me) return profileForMember(db, me.member, token);
   const { rows } = await db.query(
     "select p.* from duel_devices d join duel_profiles p on p.id = d.profile_id where d.token_hash = $1",
     [hashToken(token)],
   );
   if (!rows[0]) return null;
-  await db.query("update duel_devices set last_seen = now() where token_hash = $1", [hashToken(token)]);
+  await db.query(
+    `update duel_devices set last_seen = now() where token_hash = $1 and last_seen < now() - interval '${LAST_SEEN_EVERY}'`,
+    [hashToken(token)],
+  );
   return toProfile(rows[0]);
 }
 
@@ -200,8 +204,8 @@ export interface DuelsMe {
 }
 
 /** Stan dla telefonu: zaproszenie do mnie, moja gra, moje zaproszenie. Telefon pyta co kilka sekund. */
-export async function duelsMe(db: Db, token: string | undefined): Promise<DuelsMe> {
-  const profile = await myProfile(db, token);
+export async function duelsMe(db: Db, token: string | undefined, known?: Me | null): Promise<DuelsMe> {
+  const profile = await myProfile(db, token, known);
   if (!profile) return { profile: null, incoming: null, active: null, outgoing: null };
   await housekeeping(db);
   const [inc, act, out] = await Promise.all([

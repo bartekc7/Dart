@@ -6,6 +6,7 @@ import { deleteTraining, myTrainings, saveTraining } from "./training";
 import { startTraining, type AimHit } from "../training";
 import {
   addMember,
+  hashToken,
   claimDevice,
   claimPreview,
   createClaimToken,
@@ -550,9 +551,25 @@ describe.skipIf(!url)("liga w bazie", () => {
     // Jak przed zmianą: brak zapisanego znaku.
     await db.query("update members set color_idx = null, icon = null where league_id = $1", [me.league.id]);
     const before = (await listMembers(db, me.league.id)).map((m) => [m.name, m.color]);
+    // Migracja biegnie przy pierwszym starcie nowej wersji schematu.
+    await db.query("delete from schema_meta");
     await ensureSchema(db);
     const { rows } = await db.query("select name, color_idx from members where league_id = $1 order by name", [me.league.id]);
     expect(rows.map((r) => [r.name, r.color_idx])).toEqual([...before].sort());
     expect((await listMembers(db, me.league.id)).map((m) => [m.name, m.color])).toEqual(before);
+  });
+
+  it("„ostatnio widziany” zapisuje się najwyżej co kilka minut", async () => {
+    const tel = newDeviceToken();
+    await createLeague(db, tel, "Widziani", "Ola");
+    const seen = async () =>
+      (await db.query("select last_seen from devices where token_hash = $1", [hashToken(tel)])).rows[0].last_seen.getTime();
+    await db.query("update devices set last_seen = now() - interval '1 hour' where token_hash = $1", [hashToken(tel)]);
+    const old = await seen();
+    await requireMe(db, tel);
+    const fresh = await seen();
+    expect(fresh - old).toBeGreaterThan(50 * 60 * 1000);
+    await requireMe(db, tel);
+    expect(await seen()).toBe(fresh);
   });
 });

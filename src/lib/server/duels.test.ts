@@ -1,7 +1,7 @@
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ensureSchema } from "./db";
-import { createLeague, joinLeague, memberStats, newDeviceToken, requireMe, setMemberLook } from "./league";
+import { createLeague, joinLeague, memberStats, newDeviceToken, requireMe, setMemberLook, whoAmI } from "./league";
 import {
   acceptByCode,
   acceptDuel,
@@ -69,6 +69,8 @@ describe.skipIf(!url)("gry 1 na 1 w bazie", () => {
     expect(inc).toMatchObject({ id, status: "pending", target: 101, inviteCode: null });
     expect(inc.inviter.name).toBe("Ania");
     expect((await duelsMe(db, ania)).outgoing).toEqual({ id });
+    // Gdy wywołujący zna już gracza (zapytanie łączone z grami ligi) – ten sam wynik.
+    expect(await duelsMe(db, bartek, await whoAmI(db, bartek))).toEqual(await duelsMe(db, bartek));
     await declineDuel(db, bartek, id);
     expect((await duelsMe(db, bartek)).incoming).toBeNull();
     expect((await getDuel(db, await requireProfile(db, ania), id)).status).toBe("declined");
