@@ -97,12 +97,26 @@ export async function adminMembers(db: Db, leagueId: string): Promise<AdminMembe
 
 export const ADMIN_EVENTS_LIMIT = 200;
 
-/** Ostatnie wpisy rejestru, opcjonalnie tylko jednej ligi i/lub jednego gracza. */
-export async function adminEvents(
-  db: Db,
-  filter: { leagueId?: string; memberId?: string } = {},
-  limit = ADMIN_EVENTS_LIMIT,
-): Promise<AdminEvent[]> {
+export interface AdminEventFilter {
+  leagueId?: string;
+  memberId?: string;
+  /** Dzień YYYY-MM-DD w czasie polskim (granice dnia liczone w tej strefie). */
+  day?: string;
+  /** Tylko te typy; puste albo brak = wszystkie. */
+  types?: readonly string[];
+}
+
+/** Wspólny warunek listy i liczników ($1 liga, $2 gracz, $3 dzień, $4 typy). */
+const EVENTS_WHERE = `($1::text is null or e.league_id = $1) and ($2::text is null or e.member_id = $2)
+   and ($3::date is null or (e.at >= ($3::date::timestamp at time zone '${TZ}') and e.at < (($3::date + 1)::timestamp at time zone '${TZ}')))
+   and ($4::text[] is null or e.type = any($4::text[]))`;
+
+function eventParams(f: AdminEventFilter, withTypes = true) {
+  return [f.leagueId ?? null, f.memberId ?? null, f.day ?? null, withTypes && f.types?.length ? [...f.types] : null];
+}
+
+/** Najnowsze wpisy rejestru (najwyżej `limit`), z filtrem ligi, gracza, dnia i typów. */
+export async function adminEvents(db: Db, filter: AdminEventFilter = {}, limit = ADMIN_EVENTS_LIMIT): Promise<AdminEvent[]> {
   const { rows } = await db.query(
     `select e.id, e.at, e.type, e.league_id, l.name as league_name, e.member_id, e.device, e.detail,
             coalesce(m.name, p.name) as who, (m.id is null and p.id is not null) as guest
@@ -110,10 +124,10 @@ export async function adminEvents(
        left join leagues l on l.id = e.league_id
        left join members m on m.id = e.member_id
        left join duel_profiles p on p.id = e.profile_id
-      where ($1::text is null or e.league_id = $1) and ($2::text is null or e.member_id = $2)
+      where ${EVENTS_WHERE}
       order by e.at desc, e.id desc
-      limit $3`,
-    [filter.leagueId ?? null, filter.memberId ?? null, limit],
+      limit $5`,
+    [...eventParams(filter), limit],
   );
   return rows.map((r) => ({
     id: String(r.id),
@@ -127,6 +141,12 @@ export async function adminEvents(
     device: r.device ?? null,
     detail: r.detail ?? null,
   }));
+}
+
+/** Ile wpisów każdego typu jest w danym dniu (z filtrem ligi i gracza, bez filtra typów). */
+export async function adminEventCounts(db: Db, filter: AdminEventFilter = {}): Promise<Record<string, number>> {
+  const { rows } = await db.query(`select e.type, count(*)::int as n from events e where ${EVENTS_WHERE} group by e.type`, eventParams(filter, false));
+  return Object.fromEntries(rows.map((r) => [r.type as string, r.n as number]));
 }
 
 /** Ile dni pokazujemy na wykresie gier i treningów. */

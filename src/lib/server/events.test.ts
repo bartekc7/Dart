@@ -1,7 +1,7 @@
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ensureSchema } from "./db";
-import { adminEvents, adminLeagues, adminMembers, adminSummary } from "./admin";
+import { adminEventCounts, adminEvents, adminLeagues, adminMembers, adminSummary } from "./admin";
 import { createGuestProfile } from "./duels";
 import { deviceTag, logEvent, pruneEvents } from "./events";
 import {
@@ -91,6 +91,29 @@ describe.skipIf(!url)("rejestr zdarzeń i panel admina", () => {
     expect(onlyAnia.length).toBeGreaterThan(0);
     expect(onlyAnia.every((e) => e.memberId === me.member.id && e.who === "Ania")).toBe(true);
     expect(await adminEvents(db, { leagueId: "nie-ma" })).toEqual([]);
+  });
+
+  it("filtr dnia (czas polski) i typów zdarzeń, z licznikami typów", async () => {
+    await db.query(
+      `insert into events (type, device, at) values
+         ('app_open', 'f-przed', '2026-12-07T22:59:00Z'),  -- 7.12 23:59 w Polsce
+         ('app_open', 'f-od', '2026-12-07T23:00:00Z'),     -- 8.12 00:00
+         ('duel_start', 'f-duel', '2026-12-08T12:00:00Z'),
+         ('game_end', 'f-koniec', '2026-12-08T22:59:59Z'), -- 8.12 23:59:59
+         ('app_open', 'f-po', '2026-12-08T23:00:00Z')      -- 9.12 00:00`,
+    );
+    const day = await adminEvents(db, { day: "2026-12-08" });
+    expect(day.map((e) => e.device)).toEqual(["f-koniec", "f-duel", "f-od"]);
+    const two = await adminEvents(db, { day: "2026-12-08", types: ["app_open", "duel_start"] });
+    expect(two.map((e) => e.device)).toEqual(["f-duel", "f-od"]);
+    expect(await adminEventCounts(db, { day: "2026-12-08", types: ["app_open"] })).toEqual({ app_open: 1, duel_start: 1, game_end: 1 });
+    // Latem (czas letni, UTC+2) granica dnia przesuwa się o godzinę.
+    await db.query(`insert into events (type, device, at) values ('app_open', 'f-lato', '2026-07-01T22:30:00Z')`);
+    expect((await adminEvents(db, { day: "2026-07-02" })).map((e) => e.device)).toEqual(["f-lato"]);
+    expect(await adminEvents(db, { day: "2026-07-01" })).toEqual([]);
+    // Limit dalej działa.
+    expect(await adminEvents(db, { day: "2026-12-08" }, 2)).toHaveLength(2);
+    await db.query("delete from events where device like 'f-%'");
   });
 
   it("wpisy starsze niż 90 dni kasują się same", async () => {
