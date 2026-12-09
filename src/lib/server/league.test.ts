@@ -187,6 +187,21 @@ describe.skipIf(!url)("liga w bazie", () => {
     const listed = await leagueGames(db, me.league.id);
     expect(listed.find((g) => g.id === "g9")?.durationMs).toBe(180_000);
     expect(listed.find((g) => g.id === "g1")?.durationMs).toBeUndefined();
+    // Rzucone łącznie: suma serii gracza w historii.
+    expect(listed.find((g) => g.id === "g1")?.results.map((x) => [x.name, x.thrown])).toEqual([
+      ["Ania", 101],
+      ["Celina", 101],
+      ["Bartek", 50],
+    ]);
+    // … razem z serią za dużo (Bartek 120 przy 101 do końca).
+    await saveGame(db, me, { ...game, id: "gb", turns: [60, 120, 101, 41].map((s) => ({ scored: s })) });
+    const bust = (await leagueGames(db, me.league.id)).find((g) => g.id === "gb")!;
+    expect(bust.results.map((x) => [x.name, x.thrown])).toEqual([
+      ["Celina", 101],
+      ["Ania", 101],
+      ["Bartek", 120],
+    ]);
+    await deleteGame(db, me, "gb");
     // Czas z przyszłości (zły zegar) nie trafia do bazy.
     await saveGame(db, me, { ...game, id: "g9", turns: [101, 50, 101].map((s) => ({ scored: s, at: Date.now() + 86_400_000 })) });
     expect((await db.query("select started_at from games where id = 'g9'")).rows[0].started_at).toBeNull();

@@ -671,10 +671,12 @@ export const HISTORY_GAMES = 50;
 export async function leagueGames(db: Db, leagueId: string, limit = HISTORY_GAMES): Promise<GameRecord[]> {
   const { rows } = await db.query(
     `with recent as (
-       select id, target, finished_at, started_at, ended_at from games where league_id = $1
+       select id, target, finished_at, started_at, ended_at, turns from games where league_id = $1
         order by finished_at desc limit $2)
      select recent.id, recent.target, recent.finished_at, r.member_id, m.name, r.place,
-            (extract(epoch from recent.ended_at - recent.started_at) * 1000)::bigint as duration_ms
+            (extract(epoch from recent.ended_at - recent.started_at) * 1000)::bigint as duration_ms,
+            (select sum((t->>'scored')::int) from jsonb_array_elements(recent.turns) t
+              where t->>'playerId' = r.member_id)::int as thrown
        from recent join game_results r on r.game_id = recent.id join members m on m.id = r.member_id
       order by recent.finished_at desc, recent.id, r.place`,
     [leagueId, limit],
@@ -688,7 +690,13 @@ export async function leagueGames(db: Db, leagueId: string, limit = HISTORY_GAME
       ...(r.duration_ms != null ? { durationMs: Number(r.duration_ms) } : {}),
       results: [],
     };
-    g.results.push({ id: r.member_id, name: r.name, place: r.place });
+    g.results.push({
+      id: r.member_id,
+      name: r.name,
+      place: r.place,
+      // Suma wszystkich serii gracza, także za dużo; brak, gdy w zapisie nie ma jego serii.
+      ...(r.thrown != null ? { thrown: Number(r.thrown) } : {}),
+    });
     games.set(r.id, g);
   }
   return [...games.values()];

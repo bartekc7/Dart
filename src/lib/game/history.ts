@@ -6,7 +6,8 @@ export interface GameRecord {
   /** Czas gry od pierwszej rzutki do ostatniej serii (brak dla starszych gier). */
   durationMs?: number;
   /** Gracze z miejscami, od pierwszego. */
-  results: { id?: string; name: string; place: number }[];
+  /** `thrown` – ile gracz rzucił łącznie (z seriami za dużo); tylko w historii gier. */
+  results: { id?: string; name: string; place: number; thrown?: number }[];
 }
 
 export interface RankingRow {

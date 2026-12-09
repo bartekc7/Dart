@@ -89,7 +89,12 @@ export function GameHistory() {
                     {MEDALS[r.place - 1] ?? <span className="font-mono text-sm text-muted">{r.place}.</span>}
                   </span>
                   <PlayerDot color={colorOf(r.id)} icon={iconOf(r.id)} />
-                  <span className={`truncate ${r.place === 1 ? "font-semibold" : ""}`}>{r.name}</span>
+                  <span className={`min-w-0 flex-1 truncate ${r.place === 1 ? "font-semibold" : ""}`}>{r.name}</span>
+                  {r.thrown != null && (
+                    <span className="shrink-0 text-sm text-muted">
+                      rzucone <span className="font-mono tabular-nums">{r.thrown}</span>
+                    </span>
+                  )}
                 </li>
               ))}
             </ol>
