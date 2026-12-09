@@ -91,7 +91,8 @@ export function DuelResults({
       <section className="rounded-3xl bg-surface px-4 py-1 ring-1 ring-line" aria-label="Porównanie">
         <Compare label="średnia / 3 rz." a={fmt(playerStats(state, me.id).average)} b={fmt(playerStats(state, rival.id).average)} />
         <Compare label="najlepsza seria" a={bestSeries(state, me.id)} b={bestSeries(state, rival.id)} />
-        <Compare label="przekroczenia" a={String(playerStats(state, me.id).busts)} b={String(playerStats(state, rival.id).busts)} last />
+        <Compare label="przekroczenia" a={String(playerStats(state, me.id).busts)} b={String(playerStats(state, rival.id).busts)} />
+        <Compare label="rzucone łącznie" a={String(playerStats(state, me.id).thrown)} b={String(playerStats(state, rival.id).thrown)} last />
       </section>
 
       {records && summarizeEvents(records).map((r) => (

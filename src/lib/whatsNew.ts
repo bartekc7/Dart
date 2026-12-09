@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-09-3",
+    date: "9 grudnia",
+    items: [
+      {
+        icon: "➕",
+        title: "Ile łącznie rzuciłeś",
+        text: "Na wynikach gry przy każdym graczu widać, ile punktów rzucił łącznie – razem z seriami, które były za dużo i się nie liczyły. Pod klasyfikacją jest też suma całej gry. W 1 na 1 nowy wiersz „rzucone łącznie”. Liczy się także dla starszych gier.",
+      },
+    ],
+  },
+  {
     id: "2026-12-09-2",
     date: "9 grudnia",
     items: [

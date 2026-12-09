@@ -270,6 +270,8 @@ export interface PlayerStats {
   best: number;
   /** Ile serii przekroczyło cel. */
   busts: number;
+  /** Wszystkie rzucone punkty, także z serii za dużo. */
+  thrown: number;
 }
 
 export function playerStats(state: GameState, playerId: PlayerId): PlayerStats {
@@ -282,6 +284,7 @@ export function playerStats(state: GameState, playerId: PlayerId): PlayerStats {
     average: turns.length ? points / turns.length : 0,
     best: counted.reduce((m, t) => Math.max(m, t.scored), 0),
     busts: turns.length - counted.length,
+    thrown: turns.reduce((sum, t) => sum + t.scored, 0),
   };
 }
 

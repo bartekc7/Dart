@@ -45,7 +45,7 @@ export function FinalStandings({ game, myId }: { game: GameState; myId?: string 
                 {s.player.id === myId && <span className="shrink-0 font-normal text-muted">(Ty)</span>}
               </span>
               <span className="block text-sm text-muted">
-                {stats.series} {seriesWord(stats.series)}
+                {stats.series} {seriesWord(stats.series)} · rzucone {stats.thrown}
                 {!s.finished && ` · zostało ${s.remaining}`}
                 {s.finished && finishTime(game, s.player.id) !== null && ` · ⏱ ${formatDuration(finishTime(game, s.player.id)!)}`}
               </span>
@@ -77,6 +77,7 @@ export function GameStats({ game }: { game: GameState }) {
   const series = all.reduce((n, p) => n + p.series, 0);
   const points = all.reduce((n, p) => n + p.points, 0);
   const busts = all.reduce((n, p) => n + p.busts, 0);
+  const thrown = all.reduce((n, p) => n + p.thrown, 0);
 
   const tiles = [
     { label: "Najlepsza seria", value: String(best?.best ?? 0), note: best?.best ? best.name : "–" },
@@ -93,6 +94,14 @@ export function GameStats({ game }: { game: GameState }) {
           <dd className="truncate text-xs text-muted">{t.note}</dd>
         </div>
       ))}
+      {/* Wszystkie rzucone punkty, także serie za dużo. */}
+      <div className="col-span-3 flex items-baseline justify-between gap-3 rounded-2xl bg-surface px-4 py-3 ring-1 ring-line">
+        <dt className="text-sm text-muted">
+          Rzucone łącznie
+          <span className="block text-xs">{busts ? `w tym ${thrown - points} w seriach za dużo` : "wszyscy gracze"}</span>
+        </dt>
+        <dd className="font-mono text-2xl font-bold tabular-nums">{thrown}</dd>
+      </div>
     </dl>
   );
 }
