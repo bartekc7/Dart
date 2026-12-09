@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-09-4",
+    date: "9 grudnia",
+    items: [
+      {
+        icon: "🕑",
+        title: "Rzucone punkty w historii gier",
+        text: "W Historii gier przy każdym graczu widać, ile punktów rzucił łącznie w tej grze – razem z seriami, które były za dużo.",
+      },
+    ],
+  },
+  {
     id: "2026-12-09-3",
     date: "9 grudnia",
     items: [
