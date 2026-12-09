@@ -193,14 +193,23 @@ describe("statystyki gracza", () => {
       average: 101 / 3,
       best: 60,
       busts: 1,
+      thrown: 151,
     });
     expect(playerStats(g, "b")).toMatchObject({
       series: 2,
       points: 20,
       best: 10,
       busts: 0,
+      thrown: 20,
     });
     expect(playerStats(createGame(players, 101), "c").average).toBe(0);
+  });
+
+  it("rzucone punkty liczą też serie za dużo", () => {
+    // Ania: 100, 60 (za dużo), 1 → 101; rzuciła 161
+    const g = play(createGame(players.slice(0, 2), 101), 100, 5, 60, 5, 1);
+    expect(playerStats(g, "a")).toMatchObject({ points: 101, thrown: 161, busts: 1 });
+    expect(playerStats(g, "b").thrown).toBe(10);
   });
 });
 
