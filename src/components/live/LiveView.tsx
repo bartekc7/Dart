@@ -100,7 +100,7 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
             </>
           )}
         </p>
-        <GameClock start={gameStart(state)} className="text-sm" />
+        <GameClock start={gameStart(state)} className="mt-1 text-3xl leading-none" />
         <p className="text-7xl leading-tight font-bold tabular-nums">
           {player ? remainingFor(state, player.id) : "–"}
         </p>

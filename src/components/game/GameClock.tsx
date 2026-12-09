@@ -10,11 +10,11 @@ export function GameClock({ start, className = "" }: { start: number | null; cla
   const now = useNow(start !== null);
   return (
     <span
-      className={`inline-flex items-center gap-1 font-semibold tabular-nums opacity-90 ${className}`}
+      className={`inline-flex items-center gap-1.5 font-bold tabular-nums ${className}`}
       title="Czas gry"
       aria-label={`Czas gry ${formatDuration(start === null ? 0 : now - start)}`}
     >
-      <span aria-hidden>⏱</span>
+      <span aria-hidden className="text-[0.8em] opacity-80">⏱</span>
       {formatDuration(start === null ? 0 : now - start)}
     </span>
   );

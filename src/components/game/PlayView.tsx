@@ -173,7 +173,7 @@ export function PlayView({
             <p className="max-w-full truncate text-lg">
               Rzuca <span className="font-bold">{player.name}</span>
             </p>
-            <GameClock start={gameStart(game) ?? firstDartAt} className="text-sm land:text-base" />
+            <GameClock start={gameStart(game) ?? firstDartAt} className="text-2xl leading-none max-[380px]:text-xl land:text-3xl" />
           </div>
           <button
             type="button"
