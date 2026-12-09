@@ -86,9 +86,6 @@ export async function AdminPanel({ leagueId, memberId, deleted }: { leagueId?: s
   return (
     <div className="flex flex-col gap-6">
       <header className="flex items-center gap-3">
-        <Link href="/" aria-label="Wróć" className="flex size-11 items-center justify-center rounded-full bg-surface-2 text-2xl ring-1 ring-line">
-          ‹
-        </Link>
         <h1 className="flex-1 text-2xl font-bold tracking-tight">Panel admina</h1>
         <form action={adminLogout}>
           <button className="rounded-full px-3 py-2 text-sm text-muted ring-1 ring-line hover:text-ink">Wyloguj</button>
