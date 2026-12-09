@@ -8,8 +8,9 @@ import { PlayerDot } from "@/components/ui/PlayerDot";
 import { accentBackground, activeRowStyle } from "@/lib/colors";
 import { LoadError, Loading } from "@/components/league/StatusScreens";
 import { Button, ButtonLink } from "@/components/ui/Button";
-import { checkout, currentPlayer, finishedAt, finishOrder, formatCheckout, formatDarts, gameDuration, formatDuration, placeOf, remainingFor, standings } from "@/lib/game/engine";
+import { checkout, currentPlayer, finishedAt, finishOrder, formatCheckout, formatDarts, gameDuration, formatDuration, gameStart, placeOf, remainingFor, standings } from "@/lib/game/engine";
 import { SinceFinish } from "@/components/game/SinceFinish";
+import { GameClock } from "@/components/game/GameClock";
 import { useNow } from "@/lib/useNow";
 import { useSeenFinished } from "@/lib/game/storage";
 import type { GameState } from "@/lib/game/types";
@@ -99,6 +100,7 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
             </>
           )}
         </p>
+        <GameClock start={gameStart(state)} className="mt-1 text-3xl leading-none" />
         <p className="text-7xl leading-tight font-bold tabular-nums">
           {player ? remainingFor(state, player.id) : "–"}
         </p>

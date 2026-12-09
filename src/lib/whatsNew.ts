@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-09",
+    date: "9 grudnia",
+    items: [
+      {
+        icon: "⏱",
+        title: "Zegar gry",
+        text: "Pod „Rzuca …” widać, ile trwa gra – od pierwszej rzutki. Zegar jest też w podglądzie na żywo na telefonach pozostałych graczy i wszędzie pokazuje ten sam czas.",
+      },
+    ],
+  },
+  {
     id: "2026-12-01-4",
     date: "1 grudnia",
     items: [

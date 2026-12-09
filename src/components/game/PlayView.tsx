@@ -8,6 +8,7 @@ import {
   canEndEarly,
   checkout,
   currentPlayer,
+  gameStart,
   DARTS_PER_TURN,
   dartName,
   endGame,
@@ -35,6 +36,7 @@ import { removeLive } from "@/lib/live/publish";
 import { DartPad, NO_DARTS, type PendingDarts } from "./DartPad";
 import { Keypad } from "./Keypad";
 import { SinceFinish } from "./SinceFinish";
+import { GameClock } from "./GameClock";
 import { useNow } from "@/lib/useNow";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
@@ -167,9 +169,12 @@ export function PlayView({
           >
             ‹
           </Link>
-          <p className="min-w-0 truncate px-2 text-lg">
-            Rzuca <span className="font-bold">{player.name}</span>
-          </p>
+          <div className="flex min-w-0 flex-col items-center px-2 leading-tight">
+            <p className="max-w-full truncate text-lg">
+              Rzuca <span className="font-bold">{player.name}</span>
+            </p>
+            <GameClock start={gameStart(game) ?? firstDartAt} className="text-2xl leading-none max-[380px]:text-xl land:text-3xl" />
+          </div>
           <button
             type="button"
             onClick={undo}
