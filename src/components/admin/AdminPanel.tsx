@@ -1,17 +1,18 @@
 import Link from "next/link";
 import { adminLogin, adminLogout } from "@/app/admin/actions";
-import { agoLabel, eventLabel, EVENTS_KEEP_DAYS, type DayCount } from "@/lib/events";
+import { adminHref, dayLabel, oldestDay, shiftDay, toggleType, type AdminQuery } from "@/lib/adminLog";
+import { agoLabel, eventLabel, EVENT_TYPES, EVENTS_KEEP_DAYS, warsawDay, type DayCount, type EventType } from "@/lib/events";
 import { formatBytes } from "@/lib/bytes";
 import { deployInfo, type DeployInfo } from "@/lib/deploy";
 import { ERRORS_KEEP_DAYS } from "@/lib/errors";
 import {
   adminDbSize,
+  adminEventCounts,
   adminEvents,
   adminInactiveLeagues,
   adminLeagues,
   adminMembers,
   adminSummary,
-  ADMIN_EVENTS_LIMIT,
   INACTIVE_DAYS,
   type AdminDbSize,
   type AdminEvent,
@@ -50,8 +51,23 @@ export function AdminLogin({ error }: { error: boolean }) {
   );
 }
 
-export async function AdminPanel({ leagueId, memberId, deleted }: { leagueId?: string; memberId?: string; deleted?: string }) {
+export async function AdminPanel({
+  leagueId,
+  memberId,
+  deleted,
+  day,
+  types,
+}: {
+  leagueId?: string;
+  memberId?: string;
+  deleted?: string;
+  /** Dzień rejestru (YYYY-MM-DD, czas polski). */
+  day: string;
+  /** Wybrane typy zdarzeń; puste = wszystkie. */
+  types: EventType[];
+}) {
   let data: {
+    counts: Record<string, number>;
     leagues: AdminLeague[];
     members: AdminMember[];
     events: AdminEvent[];
@@ -63,25 +79,30 @@ export async function AdminPanel({ leagueId, memberId, deleted }: { leagueId?: s
   try {
     const db = await getDb();
     await Promise.all([pruneEvents(db), pruneErrors(db)]);
-    const [leagues, members, events, summary, errors, dbSize, inactive] = await Promise.all([
+    const filter = { leagueId, memberId, day, types };
+    const [leagues, members, events, counts, summary, errors, dbSize, inactive] = await Promise.all([
       adminLeagues(db),
       leagueId ? adminMembers(db, leagueId) : Promise.resolve([]),
-      adminEvents(db, { leagueId, memberId }),
+      adminEvents(db, filter),
+      adminEventCounts(db, filter),
       adminSummary(db),
       adminErrors(db),
       adminDbSize(db),
       adminInactiveLeagues(db),
     ]);
-    data = { leagues, members, events, summary, errors, dbSize, inactive };
+    data = { leagues, members, events, counts, summary, errors, dbSize, inactive };
   } catch (e) {
     console.error(e);
     return <p className="py-10 text-center text-muted">Nie udało się wczytać danych z bazy.</p>;
   }
-  const { leagues, members, events, summary, errors, dbSize, inactive } = data;
+  const { leagues, members, events, counts, summary, errors, dbSize, inactive } = data;
   const now = new Date();
   const key = adminKey()!;
   const league = leagues.find((l) => l.id === leagueId);
   const member = members.find((m) => m.id === memberId);
+  /** Bieżące filtry rejestru – liga/gracz zmieniają się bez gubienia dnia i typów. */
+  const q: AdminQuery = { liga: league?.id, gracz: member?.id, dzien: day, typ: types };
+  const shown = types.length ? types.reduce((s, t) => s + (counts[t] ?? 0), 0) : Object.values(counts).reduce((s, n) => s + n, 0);
 
   return (
     <div className="flex flex-col gap-6">
@@ -118,7 +139,7 @@ export async function AdminPanel({ leagueId, memberId, deleted }: { leagueId?: s
                 {leagues.map((l) => (
                   <li key={l.id}>
                     <Link
-                      href={l.id === leagueId ? "/admin" : `/admin?liga=${encodeURIComponent(l.id)}`}
+                      href={adminHref({ ...q, liga: l.id === leagueId ? undefined : l.id, gracz: undefined }, now)}
                       aria-current={l.id === leagueId ? "true" : undefined}
                       className={`flex items-center gap-3 rounded-xl px-3 py-2.5 active:opacity-70 ${l.id === leagueId ? "bg-cream/15 ring-1 ring-cream/40" : "bg-surface-2"}`}
                     >
@@ -149,9 +170,7 @@ export async function AdminPanel({ leagueId, memberId, deleted }: { leagueId?: s
               <ul className="flex flex-col gap-1.5">
                 {members.map((m) => {
                   const selected = m.id === memberId;
-                  const href = selected
-                    ? `/admin?liga=${encodeURIComponent(league.id)}`
-                    : `/admin?liga=${encodeURIComponent(league.id)}&gracz=${encodeURIComponent(m.id)}`;
+                  const href = adminHref({ ...q, gracz: selected ? undefined : m.id }, now);
                   return (
                     <li key={m.id}>
                       <Link
@@ -177,24 +196,30 @@ export async function AdminPanel({ leagueId, memberId, deleted }: { leagueId?: s
           )}
         </div>
 
-        <section aria-labelledby="log-title" className={card}>
+        <section aria-labelledby="log-title" className={`${card} min-w-0`}>
           <h2 id="log-title" className={title}>
             Rejestr zdarzeń
           </h2>
+          <DayNav q={q} day={day} now={now} />
+          <TypePills q={q} types={types} counts={counts} now={now} />
           <div className="mb-3 flex flex-wrap items-center gap-1.5 text-sm">
             {league ? (
               <>
-                <Chip href="/admin" label={`Liga: ${league.name}`} />
-                {member && <Chip href={`/admin?liga=${encodeURIComponent(league.id)}`} label={`Gracz: ${member.name}`} />}
+                <Chip href={adminHref({ ...q, liga: undefined }, now)} label={`Liga: ${league.name}`} />
+                {member && <Chip href={adminHref({ ...q, gracz: undefined }, now)} label={`Gracz: ${member.name}`} />}
               </>
             ) : (
               <span className="text-muted">Wszystkie ligi i goście 1 na 1</span>
             )}
           </div>
-          <EventList events={events} now={now} showLeague={!league} />
+          <EventList events={events} now={now} showLeague={!league} today={day === warsawDay(now)} filtered={types.length > 0} />
           <p className="mt-3 text-xs text-muted">
-            Najnowsze {ADMIN_EVENTS_LIMIT} wpisów. Zapisujemy tylko rodzaj akcji i czas, bez wyników. Wpisy starsze niż{" "}
-            {EVENTS_KEEP_DAYS} dni kasują się same.
+            {shown > events.length
+              ? `Pokazano najnowsze ${events.length} z ${shown} wpisów z tego dnia. `
+              : events.length > 0
+                ? `${shown} ${plural(shown, "wpis", "wpisy", "wpisów")}. `
+                : ""}
+            Zapisujemy tylko rodzaj akcji i czas, bez wyników. Wpisy starsze niż {EVENTS_KEEP_DAYS} dni kasują się same.
           </p>
         </section>
       </div>
@@ -453,9 +478,125 @@ function Chip({ href, label }: { href: string; label: string }) {
   );
 }
 
-function EventList({ events, now, showLeague }: { events: AdminEvent[]; now: Date; showLeague: boolean }) {
+const navBtn = "flex size-11 shrink-0 items-center justify-center rounded-full bg-surface-2 text-xl ring-1 ring-line active:opacity-70";
+
+/** Wybór dnia: strzałki poprzedni/następny i pole daty (formularz GET – działa bez JS). */
+function DayNav({ q, day, now }: { q: AdminQuery; day: string; now: Date }) {
+  const today = warsawDay(now);
+  const prev = day > oldestDay(now) ? shiftDay(day, -1) : null;
+  const next = day < today ? shiftDay(day, 1) : null;
+  const full = new Intl.DateTimeFormat("pl-PL", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(
+    new Date(`${day}T12:00:00Z`),
+  );
+  return (
+    <div className="mb-3 flex flex-col gap-2">
+      <div className="flex items-center gap-2">
+        {prev ? (
+          <Link href={adminHref({ ...q, dzien: prev }, now)} aria-label="Poprzedni dzień" className={navBtn}>
+            ‹
+          </Link>
+        ) : (
+          <span aria-hidden className={`${navBtn} opacity-30`}>
+            ‹
+          </span>
+        )}
+        <span className="min-w-0 flex-1 text-center">
+          <span className="block text-lg font-bold">{dayLabel(day, now)}</span>
+          <span className="block truncate text-xs text-muted">{full}</span>
+        </span>
+        {next ? (
+          <Link href={adminHref({ ...q, dzien: next }, now)} aria-label="Następny dzień" className={navBtn}>
+            ›
+          </Link>
+        ) : (
+          <span aria-hidden className={`${navBtn} opacity-30`}>
+            ›
+          </span>
+        )}
+      </div>
+      <form action="/admin" className="flex items-center gap-2">
+        {q.liga && <input type="hidden" name="liga" value={q.liga} />}
+        {q.liga && q.gracz && <input type="hidden" name="gracz" value={q.gracz} />}
+        {q.typ?.length ? <input type="hidden" name="typ" value={q.typ.join(",")} /> : null}
+        <label className="min-w-0 flex-1">
+          <span className="sr-only">Dzień</span>
+          <input
+            type="date"
+            name="dzien"
+            defaultValue={day}
+            min={oldestDay(now)}
+            max={today}
+            className="min-h-11 w-full rounded-xl bg-surface-2 px-3 text-base ring-1 ring-line"
+          />
+        </label>
+        <button className="min-h-11 rounded-xl bg-surface-2 px-4 text-sm font-semibold ring-1 ring-line active:opacity-70">Pokaż</button>
+        {day !== today && (
+          <Link href={adminHref({ ...q, dzien: undefined }, now)} className="flex min-h-11 items-center rounded-xl bg-cream/15 px-4 text-sm font-semibold ring-1 ring-cream/40">
+            Dziś
+          </Link>
+        )}
+      </form>
+    </div>
+  );
+}
+
+/** Pigułki typów: wielokrotny wybór, liczniki z wybranego dnia; „Wszystkie” czyści wybór. */
+function TypePills({ q, types, counts, now }: { q: AdminQuery; types: EventType[]; counts: Record<string, number>; now: Date }) {
+  // Wybrane na początku, żeby na wąskim ekranie było widać, co jest włączone.
+  const present = (Object.keys(EVENT_TYPES) as EventType[])
+    .filter((t) => (counts[t] ?? 0) > 0 || types.includes(t))
+    .sort((a, b) => Number(types.includes(b)) - Number(types.includes(a)));
+  const total = Object.values(counts).reduce((s, n) => s + n, 0);
+  if (present.length === 0) return null;
+  const pill = (active: boolean) =>
+    `flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-sm active:opacity-70 ${active ? "bg-cream/15 font-semibold ring-1 ring-cream/50" : "bg-surface-2 text-muted ring-1 ring-line"}`;
+  return (
+    <nav aria-label="Typ zdarzenia" className="-mx-4 mb-3 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:px-0">
+      <Link href={adminHref({ ...q, typ: [] }, now)} aria-current={types.length === 0 ? "true" : undefined} className={pill(types.length === 0)}>
+        Wszystkie <Count n={total} />
+      </Link>
+      {present.map((t) => {
+        const active = types.includes(t);
+        const { label, icon } = EVENT_TYPES[t];
+        return (
+          <Link key={t} href={adminHref({ ...q, typ: toggleType(types, t) }, now)} aria-pressed={active} className={pill(active)}>
+            <span aria-hidden>{icon}</span>
+            {label}
+            <Count n={counts[t] ?? 0} />
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+function Count({ n }: { n: number }) {
+  return <span className="font-mono text-xs tabular-nums opacity-80">{n}</span>;
+}
+
+function timeOnly(at: string) {
+  return new Intl.DateTimeFormat("pl-PL", { timeZone: "Europe/Warsaw", hour: "2-digit", minute: "2-digit" }).format(new Date(at));
+}
+
+function EventList({
+  events,
+  now,
+  showLeague,
+  today,
+  filtered,
+}: {
+  events: AdminEvent[];
+  now: Date;
+  showLeague: boolean;
+  today: boolean;
+  filtered: boolean;
+}) {
   if (events.length === 0)
-    return <p className="rounded-xl border border-dashed border-line p-4 text-center text-sm text-muted">Brak zdarzeń.</p>;
+    return (
+      <p className="rounded-xl border border-dashed border-line p-4 text-center text-sm text-muted">
+        {filtered ? "Brak zdarzeń wybranego typu w tym dniu." : "Brak zdarzeń w tym dniu."}
+      </p>
+    );
   return (
     <ul className="flex flex-col divide-y divide-line">
       {events.map((e) => {
@@ -476,7 +617,7 @@ function EventList({ events, now, showLeague }: { events: AdminEvent[]; now: Dat
               </span>
             </span>
             <time dateTime={e.at} className="whitespace-nowrap pt-0.5 text-xs text-muted">
-              {agoLabel(e.at, now)}
+              {today ? agoLabel(e.at, now) : timeOnly(e.at)}
             </time>
           </li>
         );
