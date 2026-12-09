@@ -15,7 +15,7 @@ import {
   finishedAt,
   finishOrder,
   formatCheckout,
-  formatDarts,
+  formatTurnDarts,
   isValidDart,
   lastTurnOf,
   placeOf,
@@ -33,7 +33,7 @@ import { useWakeLock } from "@/lib/useWakeLock";
 import { useVoice } from "@/lib/game/storage";
 import { say } from "@/lib/speech";
 import { removeLive } from "@/lib/live/publish";
-import { DartPad, NO_DARTS, type PendingDarts } from "./DartPad";
+import { DartPad, NO_DARTS, type PendingDarts, type SavedSeries } from "./DartPad";
 import { Keypad } from "./Keypad";
 import { SinceFinish } from "./SinceFinish";
 import { GameClock } from "./GameClock";
@@ -68,6 +68,8 @@ export function PlayView({
   const [voice] = useVoice();
   // Rzutki wpisane w bieżącej serii (tryb „każda rzutka osobno”).
   const [pending, setPending] = useState<PendingDarts>(NO_DARTS);
+  // Seria zapisana przed chwilą – widoczna w okienkach rzutek do pierwszej rzutki następnego gracza.
+  const [saved, setSaved] = useState<SavedSeries | null>(null);
   // Zmiana klucza czyści pole wpisywania rzutki po „Cofnij”.
   const [padKey, setPadKey] = useState(0);
   // Pierwsza rzutka gry w trybie rzutek (wcześniejsza niż zapis pierwszej serii).
@@ -86,7 +88,7 @@ export function PlayView({
     const next = applyTurn(game, score, darts, fields, { startedAt: firstDartAt ?? undefined });
     const turn = next.turns.at(-1)!;
     const place = placeOf(next, player.id);
-    const shown = darts && darts.length > 1 ? `${formatDarts(darts)} = ${score}` : String(score);
+    const shown = darts && darts.length > 1 ? `${formatTurnDarts(darts, fields)} = ${score}` : String(score);
     setFeedback(
       turn.bust
         ? { text: `${player.name}: ${shown} – za dużo, nie liczy się`, bust: true }
@@ -107,6 +109,7 @@ export function PlayView({
     vibrate(turn.bust ? [70, 50, 70] : place ? [30, 40, 120] : 15);
     setInput("");
     setPending(NO_DARTS);
+    setSaved(darts?.length ? { darts, labels: fields?.length === darts.length ? fields : darts.map(dartName), total: score, bust: turn.bust } : null);
     onChange(next);
   }
 
@@ -132,6 +135,7 @@ export function PlayView({
   function undo() {
     setInput("");
     setPadKey((k) => k + 1);
+    setSaved(null);
     vibrate(15);
     if (darts.length) {
       setFeedback({ text: `Cofnięto rzutkę ${pending.labels.at(-1)}`, bust: false });
@@ -238,7 +242,7 @@ export function PlayView({
                 {!place && last && (
                   <span className="truncate text-xs text-muted land:text-sm">
                     <span className={last.bust ? "text-red line-through" : ""}>
-                      {last.darts && last.darts.length > 1 ? formatDarts(last.darts) : last.bust ? last.scored : `+${last.scored}`}
+                      {last.darts && last.darts.length > 1 ? formatTurnDarts(last.darts, last.fields) : last.bust ? last.scored : `+${last.scored}`}
                     </span>
                     {" · śr. "}
                     {Math.round(stats.average)}
@@ -335,8 +339,10 @@ export function PlayView({
             key={`${game.turns.length}-${padKey}`}
             remaining={remaining}
             pending={pending}
+            saved={saved}
             onPendingChange={(p) => {
               if (game.turns.length === 0 && p.darts.length > 0 && firstDartAt === null) setFirstDartAt(Date.now());
+              setSaved(null);
               setPending(p);
             }}
             onSubmit={submit}

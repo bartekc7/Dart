@@ -9,7 +9,7 @@ import {
   DARTS_PER_TURN,
   dartName,
   formatCheckout,
-  formatDarts,
+  formatTurnDarts,
   isValidDart,
   lastTurnOf,
   playerStats,
@@ -90,7 +90,7 @@ export function DuelPlay({
         body: { scored: score, darts, fields, startedAt: firstDartAt ?? undefined },
       });
       const turn = next.state!.turns.at(-1)!;
-      const shownScore = darts && darts.length > 1 ? `${formatDarts(darts)} = ${score}` : String(score);
+      const shownScore = darts && darts.length > 1 ? `${formatTurnDarts(darts, fields)} = ${score}` : String(score);
       setFeedback(turn.bust ? { text: `${shownScore} – za dużo, nie liczy się`, bad: true } : { text: `+${shownScore}, zostało ${remainingFor(next.state!, meId)}`, bad: false });
       vibrate(turn.bust ? [70, 50, 70] : 15);
       onDuel(next);
@@ -225,7 +225,7 @@ export function DuelPlay({
                 {prev && (
                   <span className="truncate text-xs text-muted land:text-sm">
                     <span className={prev.bust ? "text-red line-through" : ""}>
-                      {prev.darts && prev.darts.length > 1 ? formatDarts(prev.darts) : prev.bust ? prev.scored : `+${prev.scored}`}
+                      {prev.darts && prev.darts.length > 1 ? formatTurnDarts(prev.darts, prev.fields) : prev.bust ? prev.scored : `+${prev.scored}`}
                     </span>
                     {" · śr. "}
                     {Math.round(stats.average)}

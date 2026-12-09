@@ -8,7 +8,7 @@ import { PlayerDot } from "@/components/ui/PlayerDot";
 import { accentBackground, activeRowStyle } from "@/lib/colors";
 import { LoadError, Loading } from "@/components/league/StatusScreens";
 import { Button, ButtonLink } from "@/components/ui/Button";
-import { checkout, currentPlayer, finishedAt, finishOrder, formatCheckout, formatDarts, gameDuration, formatDuration, gameStart, placeOf, remainingFor, standings } from "@/lib/game/engine";
+import { checkout, currentPlayer, finishedAt, finishOrder, formatCheckout, formatTurnDarts, gameDuration, formatDuration, gameStart, placeOf, remainingFor, standings } from "@/lib/game/engine";
 import { SinceFinish } from "@/components/game/SinceFinish";
 import { GameClock } from "@/components/game/GameClock";
 import { useNow } from "@/lib/useNow";
@@ -63,7 +63,7 @@ function lastThrow(state: GameState) {
   const t = state.turns.at(-1);
   if (!t) return null;
   const who = state.players.find((p) => p.id === t.playerId)?.name;
-  const shown = t.darts && t.darts.length > 1 ? `${formatDarts(t.darts)} = ${t.scored}` : String(t.scored);
+  const shown = t.darts && t.darts.length > 1 ? `${formatTurnDarts(t.darts, t.fields)} = ${t.scored}` : String(t.scored);
   if (t.bust) return { text: `${who}: ${shown} – za dużo, nie liczy się`, bust: true };
   const place = placeOf(state, t.playerId);
   if (place && remainingFor(state, t.playerId) === 0)
