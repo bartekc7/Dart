@@ -117,6 +117,20 @@ export function formatDarts(darts: number[]): string {
 }
 
 /**
+ * Rzutki serii do pokazania graczom: pola, gdy je znamy („T20 · 5 · Bull”),
+ * a w starszych seriach same punkty („60 + 5 + 50”).
+ */
+export function formatTurnDarts(darts: number[], fields?: string[]): string {
+  if (fields && fields.length === darts.length) return fields.map(fieldLabel).join(" · ");
+  return formatDarts(darts);
+}
+
+/** Pole do wyświetlenia: „D25” to Bull, reszta bez zmian (T20, D8, 5, 0). */
+export function fieldLabel(field: string): string {
+  return field === "D25" ? "Bull" : field;
+}
+
+/**
  * Zapisuje serię bieżącego gracza i zwraca nowy stan (bez mutacji).
  * `darts` (opcjonalnie) to punkty z kolejnych rzutek; ich suma musi
  * równać się `score`. Przekroczenie liczymy zawsze po sumie serii.

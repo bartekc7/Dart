@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatTurnDarts,
   applyTurn,
   canEndEarly,
   endGame,
@@ -331,5 +332,15 @@ describe("minimum graczy w grze ligowej", () => {
   it("nowa gra ligowa jest od 3 graczy (solo – trening, we dwóch – 1 na 1)", () => {
     expect(MIN_PLAYERS).toBe(3);
     expect([0, 1, 2, 3, 4].map(enoughPlayers)).toEqual([false, false, false, true, true]);
+  });
+});
+
+describe("formatTurnDarts", () => {
+  it("pokazuje pola, gdy je znamy (Bull zamiast D25)", () => {
+    expect(formatTurnDarts([60, 0, 50], ["T20", "0", "D25"])).toBe("T20 · 0 · Bull");
+  });
+  it("bez pól (starsze serie) pokazuje punkty", () => {
+    expect(formatTurnDarts([60, 5, 1])).toBe("60 + 5 + 1");
+    expect(formatTurnDarts([60, 5], ["T20"])).toBe("60 + 5");
   });
 });

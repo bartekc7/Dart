@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-09-2",
+    date: "9 grudnia",
+    items: [
+      {
+        icon: "✅",
+        title: "Widać, że seria jest zapisana",
+        text: "W trybie „każda rzutka osobno” po trzeciej rzutce okienka rzutek nie znikają: zostają na zielono z „✓ zapisano” i sumą serii (za dużo – na czerwono), aż następny gracz wpisze swoją pierwszą rzutkę. W okienkach obok pola widać punkty (T19 57, Bull 50), a ostatnia seria przy graczu pokazuje pola, np. T20 · 5 · 1.",
+      },
+    ],
+  },
+  {
     id: "2026-12-09",
     date: "9 grudnia",
     items: [
