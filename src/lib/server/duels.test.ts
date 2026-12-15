@@ -172,8 +172,8 @@ describe.skipIf(!url)("gry 1 na 1 w bazie", () => {
     // Forma: gracz ligi ma ją na karcie gracza (gra 1 na 1 się liczy), gość – tutaj.
     expect(sum.form).toBeNull();
     const me = await requireMe(db, ania);
-    expect((await memberStats(db, me.league.id, me.member.id)).form).toEqual({ ready: false, games: 1, needed: 6 });
-    expect((await duelSummary(db, gosc)).form).toEqual({ ready: false, games: 0, needed: 6 });
+    expect((await memberStats(db, me.league.id, me.member.id)).form).toEqual({ ready: false, games: 1, needed: 8 });
+    expect((await duelSummary(db, gosc)).form).toEqual({ ready: false, games: 0, needed: 8 });
     const b = (await opponents(db, ania)).find((o) => o.name === "Bartek")!;
     expect(b.lastWon).toBe(false);
     const { rival, h2h } = await rivalSummary(db, ania, b.id);

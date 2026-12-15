@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { applyTurn, createGame, endGame, enoughPlayers, gameDuration, gameEnd, gameStart, isGameOver, MIN_PLAYERS, standings } from "../game/engine";
-import { computeForm, FORM_GAMES, gameAverage, type FormGame, type PlayerForm } from "../game/form";
+import { computeForm, formGame, type FormGame, type PlayerForm } from "../game/form";
 import { rankingWithTrend, RANKING_GAMES, type GameRecord, type RankingRow } from "../game/history";
 import { computeLeagueStats, type LeagueStats } from "../game/leagueStats";
 import { computeProgress, type AchGame, type AchProgress } from "../game/achievements";
@@ -761,13 +761,13 @@ export interface MemberStats {
   hits: Record<string, number>;
   /** Z ilu gier pochodzą trafienia. */
   hitGames: number;
-  /** Forma z 10 ostatnich gier (ligowych i 1 na 1). */
+  /** Forma: 5 ostatnich gier wobec normy ze wszystkich gier (ligowych i 1 na 1). */
   form: PlayerForm;
 }
 
 /**
  * Gry 1 na 1 gracza ligi do liczenia formy (przez jego profil 1 na 1).
- * Same średnie i wygrane – bez rywali, bo gry 1 na 1 są prywatne.
+ * Same punkty i serie – bez rywali, bo gry 1 na 1 są prywatne. Wszystkie gry, bo z nich liczymy normę.
  */
 export async function memberDuelFormGames(db: Db, memberId: string): Promise<FormGame[]> {
   const { rows } = await db.query(
@@ -775,8 +775,7 @@ export async function memberDuelFormGames(db: Db, memberId: string): Promise<For
        from duel_profiles p
        join duels d on d.status = 'finished' and (d.inviter_id = p.id or d.rival_id = p.id)
       where p.member_id = $1
-      order by ended desc
-      limit ${FORM_GAMES}`,
+      order by ended desc`,
     [memberId],
   );
   return duelFormGames(rows);
@@ -786,8 +785,8 @@ export async function memberDuelFormGames(db: Db, memberId: string): Promise<For
 export function duelFormGames(rows: { state: unknown; winner_id: string | null; me: string; ended: string | Date }[]): FormGame[] {
   const out: FormGame[] = [];
   for (const r of rows) {
-    const avg = gameAverage(((r.state as { turns?: Turn[] } | null)?.turns) ?? [], r.me);
-    if (avg !== null) out.push({ at: new Date(r.ended).getTime(), avg, won: r.winner_id === r.me, duel: true });
+    const fg = formGame(((r.state as { turns?: Turn[] } | null)?.turns) ?? [], r.me, new Date(r.ended).getTime());
+    if (fg) out.push(fg);
   }
   return out;
 }
@@ -830,8 +829,8 @@ export async function memberStats(db: Db, leagueId: string, memberId: string): P
   }
   const formGames: FormGame[] = [];
   for (const g of rows) {
-    const avg = gameAverage((g.turns as Turn[]) ?? [], memberId);
-    if (avg !== null) formGames.push({ at: new Date(g.finished_at).getTime(), avg, won: g.place === 1 });
+    const fg = formGame((g.turns as Turn[]) ?? [], memberId, new Date(g.finished_at).getTime());
+    if (fg) formGames.push(fg);
   }
   formGames.push(...(await memberDuelFormGames(db, memberId)));
   return {

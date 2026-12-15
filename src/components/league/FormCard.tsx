@@ -1,141 +1,182 @@
 "use client";
 
-import type { FormDirection, PlayerForm } from "@/lib/game/form";
+import { useState } from "react";
+import { FORM_BARS, FORM_RECENT, FORM_THRESHOLD, type FormDirection, type PlayerForm } from "@/lib/game/form";
 
 const num = (n: number) => n.toFixed(1).replace(".", ",");
-const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${num(Math.abs(n))}`;
+const pct = (c: number) => `${c > 0 ? "+" : c < 0 ? "−" : ""}${Math.abs(Math.round(c * 100))}%`;
+const gier = (n: number) =>
+  n === 1 ? "1 gra" : `${n} ${n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "gry" : "gier"}`;
 
-const LOOK: Record<FormDirection, { title: string; arrow: string; text: string; bg: string; stroke: string }> = {
-  up: { title: "Forma rośnie", arrow: "↗", text: "text-green", bg: "bg-green/15", stroke: "var(--c-green)" },
-  down: { title: "Forma spada", arrow: "↘", text: "text-red", bg: "bg-red/15", stroke: "var(--c-red)" },
-  flat: { title: "Forma stabilna", arrow: "→", text: "text-muted", bg: "bg-surface-2", stroke: "var(--c-muted)" },
+const LOOK: Record<FormDirection, { own: string; other: string; arrow: string; text: string; bg: string }> = {
+  up: { own: "Grasz lepiej niż zwykle", other: "Gra lepiej niż zwykle", arrow: "↗", text: "text-green", bg: "bg-green/15" },
+  flat: { own: "Jak zwykle", other: "Jak zwykle", arrow: "→", text: "text-ink", bg: "bg-surface-2" },
+  down: { own: "Słabszy okres", other: "Słabszy okres", arrow: "↘", text: "text-red", bg: "bg-red/15" },
 };
 
 /**
- * Sekcja „Forma”: kierunek, wykres średniej na serię z ostatnich gier
- * i porównanie nowszych gier ze starszymi. `title` – nagłówek sekcji,
- * `source` – z jakich gier (pod tytułem formy), `legend` – pokaż ● liga / ○ 1 na 1.
+ * Sekcja „Forma”: jedno zdanie (ostatnie 5 gier wobec normy), podsumowanie
+ * słowne i małe słupki 10 ostatnich gier z kreską normy. Przycisk „i”
+ * rozwija krótkie wyjaśnienie, skąd ta forma.
+ * `own` – karta oglądającego (Ty/Twoja), `source` – z jakich gier (np. „liga i 1 na 1”).
  */
 export function FormCard({
   form,
   title = "Forma",
   source,
-  legend = true,
+  own = false,
 }: {
   form: PlayerForm;
   title?: string;
   source: string;
-  legend?: boolean;
+  own?: boolean;
 }) {
+  const [info, setInfo] = useState(false);
   return (
     <section aria-labelledby="form-title">
-      <h2 id="form-title" className="mb-2 text-sm font-semibold uppercase tracking-wider text-muted">
-        📈 {title}
-      </h2>
-      {form.ready ? <Ready form={form} source={source} legend={legend} /> : <NotYet games={form.games} needed={form.needed} />}
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h2 id="form-title" className="text-sm font-semibold uppercase tracking-wider text-muted">
+          📈 {title}
+        </h2>
+        <button
+          type="button"
+          onClick={() => setInfo((v) => !v)}
+          aria-expanded={info}
+          aria-controls="form-info"
+          aria-label="Jak liczymy formę?"
+          className={`flex size-8 items-center justify-center rounded-full font-serif text-base font-bold italic ring-1 ring-line ${
+            info ? "bg-ink text-board" : "bg-surface text-muted"
+          }`}
+        >
+          i
+        </button>
+      </div>
+      <div className="rounded-2xl bg-surface p-4 ring-1 ring-line">
+        {info && <Info form={form} source={source} own={own} />}
+        {form.ready ? <Ready form={form} own={own} /> : <NotYet games={form.games} needed={form.needed} />}
+      </div>
     </section>
+  );
+}
+
+function Info({ form, source, own }: { form: PlayerForm; source: string; own: boolean }) {
+  const yours = own ? "Twoich" : "gracza";
+  return (
+    <div id="form-info" className="mb-4 rounded-xl bg-surface-2 p-3 text-sm leading-snug">
+      <p className="mb-1.5 font-bold">Skąd ta forma?</p>
+      <ul className="flex list-disc flex-col gap-1 pl-4 text-muted">
+        <li>
+          <b className="text-ink">Norma</b> to średnia punktów na serię ze wszystkich {yours} gier ({source}
+          {form.ready ? `, razem ${gier(form.games)}` : ""}).
+        </li>
+        <li>
+          <b className="text-ink">Forma</b> to ta sama średnia, ale tylko z {FORM_RECENT} ostatnich gier.
+        </li>
+        <li>
+          Co najmniej {Math.round(FORM_THRESHOLD * 100)}% powyżej normy – lepiej niż zwykle, {Math.round(FORM_THRESHOLD * 100)}% poniżej – słabszy
+          okres, pomiędzy – jak zwykle.
+        </li>
+        <li>Serie za dużo się nie liczą.</li>
+        <li>Słupki to {FORM_BARS} ostatnich gier, kreska to norma.</li>
+      </ul>
+    </div>
   );
 }
 
 function NotYet({ games, needed }: { games: number; needed: number }) {
   const left = needed - games;
   return (
-    <div className="rounded-2xl bg-surface p-4 ring-1 ring-line">
+    <>
       <div className="flex items-center gap-3">
         <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-2 text-xl font-bold text-muted">
           ?
         </span>
         <span className="min-w-0 leading-tight">
-          <span className="block text-lg font-bold">Forma po {needed} grach</span>
+          <span className="block text-lg font-bold">Za mało gier</span>
           <span className="block text-sm text-muted">
-            {games === 0 ? "Brak gier" : `Rozegrane: ${games}`}, brakuje jeszcze {left}.
+            Forma pojawi się po {needed} grach. {games === 0 ? "Brak gier" : `Rozegrane: ${games}`}, brakuje {left}.
           </span>
         </span>
       </div>
       <div className="mt-3 h-2 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-valuemin={0} aria-valuemax={needed} aria-valuenow={games}>
         <div className="h-full rounded-full bg-muted" style={{ width: `${(games / needed) * 100}%` }} />
       </div>
-    </div>
+    </>
   );
 }
 
-function Ready({ form, source, legend }: { form: Extract<PlayerForm, { ready: true }>; source: string; legend: boolean }) {
+function Ready({ form, own }: { form: Extract<PlayerForm, { ready: true }>; own: boolean }) {
   const look = LOOK[form.direction];
-  const hasDuel = legend && form.points.some((p) => p.duel);
   return (
-    <div className="rounded-2xl bg-surface p-4 ring-1 ring-line">
+    <>
       <div className="flex items-center gap-3">
         <span aria-hidden className={`flex size-10 shrink-0 items-center justify-center rounded-full text-xl font-extrabold ${look.bg} ${look.text}`}>
           {look.arrow}
         </span>
-        <span className="min-w-0 flex-1 leading-tight">
-          <span className="block text-lg font-bold">{look.title}</span>
-          <span className="block text-sm text-muted">{source}</span>
-        </span>
-        <span className="shrink-0 text-right leading-tight">
-          <span className={`block font-mono text-2xl font-bold tabular-nums ${look.text}`}>{signed(form.delta)}</span>
-          <span className="block text-[11px] text-muted">
-            pkt na serię{form.change !== null && ` (${form.change > 0 ? "+" : ""}${Math.round(form.change * 100)}%)`}
-          </span>
+        <span className={`min-w-0 text-lg font-bold leading-tight ${look.text}`}>{own ? look.own : look.other}</span>
+      </div>
+      <p className="mt-2 text-sm leading-snug text-muted">
+        Ostatnie {gier(form.recentGames)}: <b className="font-mono text-ink tabular-nums">{num(form.recent)}</b> na serię.{" "}
+        {own ? "Twoja norma" : "Norma gracza"}: <b className="font-mono text-ink tabular-nums">{num(form.norm)}</b>
+        {form.change !== null && (
+          <>
+            {" "}
+            (<b className={`tabular-nums ${look.text}`}>{pct(form.change)}</b>)
+          </>
+        )}
+        .
+      </p>
+      <Bars bars={form.bars} norm={form.norm} />
+      <div className="mt-1 flex justify-between text-[11px] text-muted">
+        <span>{form.bars.length} ostatnich gier (od najstarszej)</span>
+        <span>
+          <span aria-hidden className="mr-1 inline-block w-3 border-t-2 border-dashed border-ink align-middle" />
+          norma
         </span>
       </div>
-
-      <Sparkline form={form} stroke={look.stroke} markDuels={legend} />
-      <div className="mt-0.5 flex justify-between text-[11px] text-muted">
-        <span>← starsze</span>
-        <span>{hasDuel ? "● liga · ○ 1 na 1 · " : ""}najnowsza →</span>
-      </div>
-
-      <div className="mt-3 grid grid-cols-[1fr_auto_auto] gap-x-4 gap-y-1 border-t border-line pt-3 text-sm">
-        <span />
-        <span className="text-right text-[11px] text-muted">wcześniej</span>
-        <span className="text-right text-[11px] text-muted">ostatnie {form.newer.games}</span>
-        <span>Śr. na serię</span>
-        <span className="text-right font-mono tabular-nums text-muted">{num(form.older.avg)}</span>
-        <span className={`text-right font-mono font-bold tabular-nums ${look.text === "text-muted" ? "" : look.text}`}>{num(form.newer.avg)}</span>
-        <span>Wygrane</span>
-        <span className="text-right font-mono tabular-nums text-muted">
-          {form.older.wins} z {form.older.games}
-        </span>
-        <span className="text-right font-mono tabular-nums">
-          {form.newer.wins} z {form.newer.games}
-        </span>
-      </div>
-    </div>
+    </>
   );
 }
 
-/** Kropki = średnia na serię w kolejnych grach; przerywane linie = średnie starszej i nowszej części. */
-function Sparkline({ form, stroke, markDuels }: { form: Extract<PlayerForm, { ready: true }>; stroke: string; markDuels: boolean }) {
-  const W = 330;
-  const H = 96;
-  const vals = form.points.map((p) => p.avg);
-  const lo = Math.min(...vals) - 4;
-  const hi = Math.max(...vals) + 4;
-  const n = vals.length;
-  const x = (i: number) => 12 + (i * (W - 24)) / (n - 1);
-  const y = (v: number) => H - 8 - ((v - lo) / (hi - lo)) * (H - 22);
-  const split = form.older.games;
-  const mid = (x(split - 1) + x(split)) / 2;
+/** Słupki = średnia na serię w kolejnych grach (od najstarszej); kreska = norma. Bez osi. */
+function Bars({ bars, norm }: { bars: number[]; norm: number }) {
+  const W = 300;
+  const H = 64;
+  // Dół wykresu nie jest zerem, tylko trochę poniżej najsłabszej gry – inaczej
+  // różnice kilku punktów byłyby niewidoczne. Osi i liczb nie pokazujemy.
+  const hi = Math.max(norm, ...bars);
+  const lowest = Math.min(norm, ...bars);
+  const span = Math.max(hi - lowest, 4);
+  const lo = Math.max(0, lowest - span * 0.6);
+  const top = hi + span * 0.15;
+  const gap = 6;
+  const bw = (W - gap * (bars.length - 1)) / bars.length;
+  const y = (v: number) => H - ((v - lo) / (top - lo)) * H;
+  const above = bars.filter((b) => b >= norm).length;
   return (
     <svg
       viewBox={`0 0 ${W} ${H}`}
-      className="mt-3 block h-24 w-full"
+      preserveAspectRatio="none"
+      className="mt-3 block h-16 w-full"
       role="img"
-      aria-label={`Średnia na serię w ${n} ostatnich grach: wcześniej ${num(form.older.avg)}, ostatnio ${num(form.newer.avg)}`}
+      aria-label={`Ostatnie gry: ${above} z ${bars.length} na poziomie normy lub powyżej`}
     >
-      <rect x={mid} y={0} width={W - mid} height={H} rx={8} fill={stroke} opacity={0.08} />
-      <line x1={x(0)} x2={x(split - 1)} y1={y(form.older.avg)} y2={y(form.older.avg)} stroke="var(--c-muted)" strokeWidth={2} strokeDasharray="4 4" />
-      <line x1={x(split)} x2={x(n - 1)} y1={y(form.newer.avg)} y2={y(form.newer.avg)} stroke={stroke} strokeWidth={2.5} strokeDasharray="4 4" />
-      <polyline fill="none" stroke="var(--c-line)" strokeWidth={1.5} points={vals.map((v, i) => `${x(i)},${y(v)}`).join(" ")} />
-      {form.points.map((p, i) => {
-        const c = i >= split ? stroke : "var(--c-muted)";
-        return p.duel && markDuels ? (
-          <circle key={i} cx={x(i)} cy={y(p.avg)} r={4.5} fill="var(--c-surface)" stroke={c} strokeWidth={2.5} />
-        ) : (
-          <circle key={i} cx={x(i)} cy={y(p.avg)} r={i >= split ? 5 : 4} fill={c} stroke="var(--c-surface)" strokeWidth={1.5} />
+      {bars.map((b, i) => {
+        const up = b >= norm;
+        return (
+          <rect
+            key={i}
+            x={i * (bw + gap)}
+            y={y(b)}
+            width={bw}
+            height={Math.max(H - y(b), 2)}
+            rx={3}
+            fill={up ? "var(--c-green)" : "var(--c-muted)"}
+            opacity={up ? 1 : 0.45}
+          />
         );
       })}
+      <line x1={0} x2={W} y1={y(norm)} y2={y(norm)} stroke="var(--c-ink)" strokeWidth={2} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }

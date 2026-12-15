@@ -95,7 +95,7 @@ export function DuelHub() {
               </section>
 
               {summary.form && (
-                <FormCard form={summary.form} title="Twoja forma" source="z 10 ostatnich pojedynków" legend={false} />
+                <FormCard form={summary.form} title="Twoja forma" source="tylko 1 na 1" own />
               )}
 
               <section className="flex flex-col gap-2">

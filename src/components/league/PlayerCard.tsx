@@ -78,7 +78,7 @@ export function PlayerCard({ id }: { id: string }) {
             ))}
           </section>
           <p className="-mt-3 text-xs text-muted">Ze wszystkich gier ligowych (bez gier w pojedynkę).</p>
-          {stats.form && <FormCard form={stats.form} source="z 10 ostatnich gier (liga + 1 na 1)" />}
+          {stats.form && <FormCard form={stats.form} source="liga i 1 na 1" own={stats.id === myId} />}
           <RecordsTile memberId={stats.id} />
           <AchievementsTile memberId={stats.id} />
           <HitMap hits={stats.hits} games={stats.hitGames} />
