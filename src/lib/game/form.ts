@@ -1,34 +1,33 @@
 /**
- * Forma gracza: czy w ostatnich grach rzuca lepiej, czy gorzej niż wcześniej.
- * Liczona z historii gier (bez osobnej tabeli). Miara: średnia na serię
- * w każdej grze; porównujemy najnowszą połowę ostatnich 10 gier ze starszą.
- * Bez Reacta i bez bazy.
+ * Forma gracza: czy w ostatnich grach rzuca lepiej, czy gorzej niż zwykle.
+ * Liczona z historii gier (bez osobnej tabeli). Bez Reacta i bez bazy.
+ *
+ * - Norma = średnia punktów na serię ze wszystkich dotychczasowych gier.
+ * - Forma = średnia na serię z 5 ostatnich gier.
+ * - Różnica od ±10% = „lepiej niż zwykle” / „słabszy okres”, mniej = „jak zwykle”.
+ * - Serie za dużo (przekroczenia) się nie liczą – ani punkty, ani sama seria.
+ *   Przekroczenie zdarza się przy kończeniu, a nie przy „rzucaniu punktów”,
+ *   więc liczone jako 0 przypadkowo zaniżałoby formę.
  */
 import type { Turn } from "./types";
 
-/** Ile ostatnich gier bierzemy pod uwagę. */
-export const FORM_GAMES = 10;
+/** Z ilu ostatnich gier liczymy formę. */
+export const FORM_RECENT = 5;
+/** Ile ostatnich gier pokazujemy na wykresie. */
+export const FORM_BARS = 10;
 /** Od ilu gier pokazujemy formę. */
-export const FORM_MIN_GAMES = 6;
-/** Zmiana średniej (względem starszych gier), od której forma rośnie albo spada. */
+export const FORM_MIN_GAMES = 8;
+/** Zmiana względem normy, od której gra jest „lepsza” albo „słabsza” niż zwykle. */
 export const FORM_THRESHOLD = 0.1;
 
 /** Jedna gra gracza do liczenia formy. */
 export interface FormGame {
   /** Kiedy skończona (ms) – do ustawienia gier w kolejności. */
   at: number;
-  /** Średnio punktów na serię w tej grze (przekroczenia = 0). */
-  avg: number;
-  won: boolean;
-  /** Gra 1 na 1 (na wykresie pusta kropka). */
-  duel?: boolean;
-}
-
-export interface FormHalf {
-  games: number;
-  /** Średnia ze średnich gier (każda gra waży tyle samo). */
-  avg: number;
-  wins: number;
+  /** Punkty z zaliczonych serii (bez przekroczeń). */
+  points: number;
+  /** Liczba zaliczonych serii (bez przekroczeń). */
+  series: number;
 }
 
 export type FormDirection = "up" | "down" | "flat";
@@ -38,60 +37,63 @@ export type PlayerForm =
   | {
       ready: true;
       direction: FormDirection;
-      /** Zmiana średniej na serię (nowsze − starsze). */
-      delta: number;
-      /** Zmiana względna (0,18 = +18%), null gdy starsze gry miały średnią 0. */
+      /** Z ilu gier policzona norma (wszystkie gry gracza). */
+      games: number;
+      /** Średnia na serię ze wszystkich gier. */
+      norm: number;
+      /** Średnia na serię z ostatnich FORM_RECENT gier. */
+      recent: number;
+      /** Ile gier składa się na `recent`. */
+      recentGames: number;
+      /** Zmiana względna (0,16 = +16%), null gdy norma to 0. */
       change: number | null;
-      older: FormHalf;
-      newer: FormHalf;
       /**
-       * Punkty wykresu od najstarszej gry. Bez dat, rywali i wyników –
-       * gry 1 na 1 są prywatne, a karta gracza jest widoczna dla całej ligi.
+       * Średnia na serię w ostatnich grach, od najstarszej (do wykresu).
+       * Bez dat, rywali i wyników – gry 1 na 1 są prywatne,
+       * a karta gracza jest widoczna dla całej ligi.
        */
-      points: { avg: number; duel: boolean }[];
+      bars: number[];
     };
 
-/** Średnia na serię gracza w jednej grze, null gdy nie rzucał. */
-export function gameAverage(turns: Turn[], playerId: string): number | null {
+/** Gra gracza do formy: punkty i serie bez przekroczeń; null, gdy nie ma żadnej zaliczonej serii. */
+export function formGame(turns: Turn[], playerId: string, at: number): FormGame | null {
   let series = 0;
   let points = 0;
   for (const t of turns) {
-    if (t.playerId !== playerId) continue;
+    if (t.playerId !== playerId || t.bust) continue;
     series++;
-    if (!t.bust) points += t.scored;
+    points += t.scored;
   }
-  return series ? points / series : null;
+  return series ? { at, points, series } : null;
 }
 
-function half(games: FormGame[]): FormHalf {
-  return {
-    games: games.length,
-    avg: games.reduce((s, g) => s + g.avg, 0) / games.length,
-    wins: games.filter((g) => g.won).length,
-  };
+/** Średnia na serię z kilku gier (każda seria waży tyle samo). */
+function perSeries(games: FormGame[]): number {
+  const series = games.reduce((s, g) => s + g.series, 0);
+  return series ? games.reduce((s, g) => s + g.points, 0) / series : 0;
 }
 
-/** Forma z gier gracza (w dowolnej kolejności): ostatnie 10, nowsza połowa vs starsza. */
+/** Forma z gier gracza (w dowolnej kolejności). */
 export function computeForm(all: FormGame[]): PlayerForm {
-  const games = [...all].sort((a, b) => a.at - b.at).slice(-FORM_GAMES);
+  const games = [...all].sort((a, b) => a.at - b.at);
   if (games.length < FORM_MIN_GAMES) return { ready: false, games: games.length, needed: FORM_MIN_GAMES };
-  const split = Math.ceil(games.length / 2);
-  const older = half(games.slice(0, split));
-  const newer = half(games.slice(split));
-  const delta = newer.avg - older.avg;
-  const change = older.avg > 0 ? delta / older.avg : null;
+  const last = games.slice(-FORM_RECENT);
+  const norm = perSeries(games);
+  const recent = perSeries(last);
+  const change = norm > 0 ? (recent - norm) / norm : null;
   let direction: FormDirection = "flat";
-  if (change === null) direction = delta > 0 ? "up" : "flat";
+  if (change === null) direction = recent > 0 ? "up" : "flat";
   // Mała poprawka na błędy zaokrągleń, żeby równe 10% liczyło się jako zmiana.
   else if (change >= FORM_THRESHOLD - 1e-9) direction = "up";
   else if (change <= -FORM_THRESHOLD + 1e-9) direction = "down";
   return {
     ready: true,
     direction,
-    delta,
+    games: games.length,
+    norm,
+    recent,
+    recentGames: last.length,
     change,
-    older,
-    newer,
-    points: games.map((g) => ({ avg: g.avg, duel: !!g.duel })),
+    bars: games.slice(-FORM_BARS).map((g) => g.points / g.series),
   };
 }

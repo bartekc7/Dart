@@ -1,67 +1,84 @@
 import { describe, expect, it } from "vitest";
-import { computeForm, gameAverage, type FormGame } from "./form";
+import { computeForm, formGame, type FormGame } from "./form";
 
-const games = (avgs: number[], opts: { duel?: number[]; won?: number[] } = {}): FormGame[] =>
-  avgs.map((avg, i) => ({ at: 1000 + i, avg, won: !!opts.won?.includes(i), duel: opts.duel?.includes(i) }));
+/** Gry po 10 serii z podaną średnią na serię. */
+const games = (avgs: number[]): FormGame[] => avgs.map((avg, i) => ({ at: 1000 + i, points: avg * 10, series: 10 }));
 
 describe("forma gracza", () => {
-  it("średnia na serię w grze liczy przekroczenia jako 0", () => {
+  it("przekroczenia się nie liczą: ani punkty, ani sama seria", () => {
     const turns = [
       { playerId: "a", scored: 60, bust: false },
       { playerId: "b", scored: 100, bust: false },
       { playerId: "a", scored: 45, bust: true },
       { playerId: "a", scored: 30, bust: false },
     ];
-    expect(gameAverage(turns, "a")).toBe(30);
-    expect(gameAverage(turns, "c")).toBeNull();
+    expect(formGame(turns, "a", 5)).toEqual({ at: 5, points: 90, series: 2 });
+    expect(formGame(turns, "c", 5)).toBeNull();
+    // Same przekroczenia – gra nie wchodzi do formy.
+    expect(formGame([{ playerId: "a", scored: 45, bust: true }], "a", 5)).toBeNull();
   });
 
-  it("poniżej 6 gier jeszcze jej nie ma", () => {
-    expect(computeForm(games([30, 30, 30, 30, 30]))).toEqual({ ready: false, games: 5, needed: 6 });
+  it("tryb rzutek liczy się tak samo jak suma serii", () => {
+    const turns = [
+      { playerId: "a", scored: 60, bust: false, darts: [20, 20, 20], fields: ["20", "20", "20"] },
+      { playerId: "a", scored: 57, bust: true, darts: [57], fields: ["T19"] },
+      { playerId: "a", scored: 2, bust: false, darts: [2], fields: ["D1"] },
+    ];
+    expect(formGame(turns, "a", 1)).toEqual({ at: 1, points: 62, series: 2 });
   });
 
-  it("porównuje 5 ostatnich gier z 5 wcześniejszymi i bierze tylko 10 ostatnich", () => {
-    // Najstarsza gra (100) wypada poza okno 10 gier.
-    const f = computeForm(games([100, 27, 31, 25, 33, 29, 30, 36, 33, 38, 34], { won: [7, 9], duel: [8] }));
+  it("poniżej 8 gier jeszcze jej nie ma", () => {
+    expect(computeForm(games([30, 30, 30, 30, 30, 30, 30]))).toEqual({ ready: false, games: 7, needed: 8 });
+  });
+
+  it("norma ze wszystkich gier, forma z 5 ostatnich, wykres z 10 ostatnich", () => {
+    const f = computeForm(games([20, 20, 20, 20, 20, 20, 20, 30, 30, 30, 30, 30]));
     if (!f.ready) throw new Error("forma powinna być gotowa");
-    expect(f.older).toEqual({ games: 5, avg: 29, wins: 0 });
-    expect(f.newer.avg).toBeCloseTo(34.2);
-    expect(f.newer.wins).toBe(2);
+    expect(f.games).toBe(12);
+    expect(f.norm).toBeCloseTo((7 * 20 + 5 * 30) / 12);
+    expect(f.recent).toBe(30);
+    expect(f.recentGames).toBe(5);
+    expect(f.change).toBeCloseTo(30 / ((7 * 20 + 5 * 30) / 12) - 1);
     expect(f.direction).toBe("up");
-    expect(f.delta).toBeCloseTo(5.2);
-    expect(f.change).toBeCloseTo(5.2 / 29);
-    expect(f.points).toHaveLength(10);
-    expect(f.points[7]).toEqual({ avg: 33, duel: true });
+    expect(f.bars).toEqual([20, 20, 20, 20, 20, 30, 30, 30, 30, 30]);
+  });
+
+  it("średnie ważą serie, nie gry", () => {
+    const g: FormGame[] = [
+      ...games([20, 20, 20]),
+      { at: 2000, points: 300, series: 10 }, // 30 na serię
+      { at: 2001, points: 10, series: 1 }, // 10 na serię, ale tylko jedna seria
+      ...games([20, 20, 20]).map((x, i) => ({ ...x, at: 3000 + i })),
+    ];
+    const f = computeForm(g);
+    if (!f.ready) throw new Error();
+    expect(f.recent).toBeCloseTo((300 + 10 + 600) / 41);
+    expect(f.bars).toEqual([20, 20, 20, 30, 10, 20, 20, 20]);
   });
 
   it("układa gry według czasu, nie kolejności podania", () => {
-    const g = games([20, 20, 20, 40, 40, 40]).reverse();
-    const f = computeForm(g);
-    expect(f.ready && f.direction).toBe("up");
+    const f = computeForm(games([20, 20, 20, 40, 40, 40, 40, 40]).reverse());
+    expect(f.ready && f.recent).toBe(40);
   });
 
-  it("przy 6–9 grach dzieli je mniej więcej po połowie (starsza połowa większa)", () => {
-    const f = computeForm(games([30, 30, 30, 30, 20, 20, 20]));
-    if (!f.ready) throw new Error();
-    expect(f.older.games).toBe(4);
-    expect(f.newer.games).toBe(3);
-    expect(f.direction).toBe("down");
-  });
-
-  it("zmiana poniżej 10% to forma stabilna, od 10% – rośnie albo spada", () => {
-    const base = [30, 30, 30, 30, 30];
-    expect(computeForm(games([...base, 32, 32, 32, 32, 32])).ready && "ok").toBe("ok");
-    const flat = computeForm(games([...base, 32.9, 32.9, 32.9, 32.9, 32.9]));
+  it("zmiana poniżej 10% to „jak zwykle”, od 10% – lepiej albo słabiej", () => {
+    // Norma liczona razem z ostatnimi grami, więc dobieramy wartości od wyniku.
+    const at = (last: number) => computeForm(games([30, 30, 30, 30, 30, last, last, last, last, last]));
+    const flat = at(32);
     expect(flat.ready && flat.direction).toBe("flat");
-    const up = computeForm(games([...base, 33, 33, 33, 33, 33]));
-    expect(up.ready && up.direction).toBe("up");
-    const down = computeForm(games([...base, 27, 27, 27, 27, 27]));
-    expect(down.ready && down.direction).toBe("down");
+    const up = at(33);
+    if (!up.ready) throw new Error();
+    expect(up.change).toBeCloseTo(33 / 31.5 - 1); // ~4,8% → nadal jak zwykle
+    expect(up.direction).toBe("flat");
+    const up2 = at(37);
+    expect(up2.ready && up2.direction).toBe("up"); // 37 / 33,5 ≈ +10,4%
+    const down = at(24);
+    expect(down.ready && down.direction).toBe("down"); // 24 / 27 ≈ −11%
   });
 
-  it("gdy wcześniej średnia była 0, każdy postęp to wzrost", () => {
-    const f = computeForm(games([0, 0, 0, 5, 5, 5]));
-    expect(f.ready && f.direction).toBe("up");
+  it("gdy norma to 0, procentu nie ma", () => {
+    const f = computeForm(games([0, 0, 0, 0, 0, 0, 0, 0]));
+    expect(f.ready && f.direction).toBe("flat");
     expect(f.ready && f.change).toBeNull();
   });
 });

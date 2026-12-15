@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-15",
+    date: "15 grudnia",
+    items: [
+      {
+        icon: "📈",
+        title: "Prostsza forma gracza",
+        text: "Forma to teraz jedno zdanie: ile rzucasz na serię w 5 ostatnich grach w porównaniu z Twoją normą ze wszystkich gier – i czy grasz lepiej niż zwykle, jak zwykle, czy masz słabszy okres. Pod spodem słupki 10 ostatnich gier z kreską normy. Przycisk „i” wyjaśnia, jak to liczymy. Forma pojawia się po 8 grach.",
+      },
+    ],
+  },
+  {
     id: "2026-12-09-4",
     date: "9 grudnia",
     items: [
