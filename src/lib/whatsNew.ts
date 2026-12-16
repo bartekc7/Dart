@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-16-4",
+    date: "16 grudnia",
+    items: [
+      {
+        icon: "🏆",
+        title: "Gracz i Rozczarowanie miesiąca",
+        text: "Co miesiąc wyróżniamy gracza, któremu idzie wyraźnie lepiej niż zwykle (🏆 Gracz miesiąca), i tego, któremu idzie wyraźnie gorzej (😬 Rozczarowanie miesiąca). Porównujemy średnią na serię w miesiącu ze średnią ze wszystkich wcześniejszych gier. Na ekranie głównym widać, kto na razie prowadzi, a w pierwszym tygodniu miesiąca – podsumowanie poprzedniego. Szczegóły i archiwum: Statystyki ligi › Gracz miesiąca.",
+      },
+    ],
+  },
+  {
     id: "2026-12-16-3",
     date: "16 grudnia",
     items: [

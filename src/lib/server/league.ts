@@ -3,6 +3,7 @@ import { applyTurn, createGame, endGame, enoughPlayers, gameDuration, gameEnd, g
 import { computeForm, formGame, type FormGame, type PlayerForm } from "../game/form";
 import { rankingWithTrend, RANKING_GAMES, type GameRecord, type RankingRow } from "../game/history";
 import { computeLeagueStats, type LeagueStats } from "../game/leagueStats";
+import { computeMonths, homeCard, titlesOf, type MonthCard, type MonthSummary } from "../game/monthly";
 import { computeProgress, type AchGame, type AchProgress } from "../game/achievements";
 import { computeRecords, type RecordsState } from "../game/records";
 import type { EntryMode, GameState, Turn } from "../game/types";
@@ -792,6 +793,8 @@ export interface MemberStats {
   hitGames: number;
   /** Forma: 5 ostatnich gier wobec normy ze wszystkich gier (ligowych i 1 na 1). */
   form: PlayerForm;
+  /** Wyróżnienia miesiąca („2026-11”), od najnowszego: Gracz miesiąca i Rozczarowanie. */
+  monthTitles: { best: string[]; worst: string[] };
 }
 
 /**
@@ -862,6 +865,7 @@ export async function memberStats(db: Db, leagueId: string, memberId: string): P
     if (fg) formGames.push(fg);
   }
   formGames.push(...(await memberDuelFormGames(db, memberId)));
+  const monthTitles = titlesOf(await leagueMonths(db, leagueId), memberId);
   return {
     id: member.id,
     name: member.name,
@@ -878,6 +882,7 @@ export async function memberStats(db: Db, leagueId: string, memberId: string): P
     hits,
     hitGames,
     form: computeForm(formGames),
+    monthTitles,
     recent: rows.slice(0, 10).map((r) => ({
       id: r.id,
       finishedAt: new Date(r.finished_at).toISOString(),
@@ -952,4 +957,32 @@ export async function leagueAchievements(
   });
   // Osiągnięcia i rekordy z tej samej historii: jedno zapytanie, dwie odpowiedzi.
   return { members: computeProgress(games), records: computeRecords(games) };
+}
+
+/**
+ * Gracz i Rozczarowanie miesiąca: podsumowania miesięcy ligi z historii gier
+ * (bez osobnej tabeli). Potrzebne są wszystkie gry – z nich liczymy normę gracza.
+ */
+export async function leagueMonths(db: Db, leagueId: string): Promise<MonthSummary[]> {
+  const { rows } = await db.query(
+    `select g.finished_at, g.turns,
+            coalesce((select json_agg(json_build_object('memberId', r.member_id, 'place', r.place))
+                        from game_results r where r.game_id = g.id), '[]') as results
+       from games g
+      where g.league_id = $1
+      order by g.finished_at`,
+    [leagueId],
+  );
+  return computeMonths(
+    rows.map((r) => ({
+      finishedAt: new Date(r.finished_at).toISOString(),
+      results: r.results,
+      turns: (r.turns as Turn[]) ?? [],
+    })),
+  );
+}
+
+/** Karta „Gracz miesiąca” na ekran główny. */
+export async function leagueMonthCard(db: Db, leagueId: string): Promise<MonthCard> {
+  return homeCard(await leagueMonths(db, leagueId));
 }
