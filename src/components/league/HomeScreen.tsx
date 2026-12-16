@@ -12,6 +12,7 @@ import { HomeHeader } from "./HomeHeader";
 import { Welcome } from "./Welcome";
 import { WhatsNewPopup } from "@/components/WhatsNew";
 import { DuelBanner } from "@/components/duel/DuelHome";
+import { MonthHomeCard } from "./PlayerOfMonth";
 
 export function HomeScreen() {
   const { state } = useLeague();
@@ -64,7 +65,8 @@ export function HomeScreen() {
             <InstallHint />
           </div>
         </div>
-        <div className="md:sticky md:top-4">
+        <div className="flex flex-col gap-3 md:sticky md:top-4">
+          {ranking.rows.length > 0 && <MonthHomeCard myId={me.member.id} version={ranking.rows.map((r) => `${r.id}:${r.games}:${r.wins}:${r.avgPlace}`).join()} />}
           <Ranking rows={ranking.rows} games={ranking.games} myId={me.member.id} />
         </div>
       </div>

@@ -10,13 +10,24 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
-    id: "2026-12-16-4",
+    id: "2026-12-16-5",
     date: "16 grudnia",
     items: [
       {
         icon: "🎤",
         title: "Głos także w 1 na 1 i treningach",
         text: "Jeśli masz włączone wpisywanie głosem, przycisk „🎤 Przytrzymaj i mów” jest też w grach 1 na 1 (u tego, kto rzuca) i w treningach. W Celowaniu wystarczy „potrójna, pudło, pojedyncza”, w Dookoła tarczy „trafiona, pudło”, w Kończeniu „udało się” albo „nie”.",
+      },
+    ],
+  },
+  {
+    id: "2026-12-16-4",
+    date: "16 grudnia",
+    items: [
+      {
+        icon: "🏆",
+        title: "Gracz i Rozczarowanie miesiąca",
+        text: "Co miesiąc wyróżniamy gracza, któremu idzie wyraźnie lepiej niż zwykle (🏆 Gracz miesiąca), i tego, któremu idzie wyraźnie gorzej (😬 Rozczarowanie miesiąca). Porównujemy średnią na serię w miesiącu ze średnią ze wszystkich wcześniejszych gier. Na ekranie głównym widać, kto na razie prowadzi, a w pierwszym tygodniu miesiąca – podsumowanie poprzedniego. Szczegóły i archiwum: Statystyki ligi › Gracz miesiąca.",
       },
     ],
   },
