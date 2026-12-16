@@ -10,13 +10,24 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
-    id: "2026-12-16-5",
+    id: "2026-12-16-6",
     date: "16 grudnia",
     items: [
       {
         icon: "😈",
         title: "14 nowych osiągnięć na wesoło",
         text: "Za sumę kolejki: 101 Dalmatyńczyków (101), Blackjack (21) i VATowiec (23). Za kolejki: Ctrl+C, Ctrl+V (dwie kolejki z rzędu po 0) i „Dziwne, na bazie testowej działało” (pierwsza kolejka meczu za 50+, a następna za 0). W trybie „każda rzutka osobno”: Młodzieżówka (5, 10 i 15), Szatan (6-6-6), Error 404 (4-0-4), Bad Request (4-0-0), Wykręć numer alarmowy (1-1-2), Houston, startujemy! (3-2-1), Myślę binarnie (1-1-0), Firebird 3.0 (3-0-0) i Firebird 5.0 (5-0-0) – liczy się kolejność, 0 to pudło. Liczą się też wcześniej rozegrane gry.",
+      },
+    ],
+  },
+  {
+    id: "2026-12-16-5",
+    date: "16 grudnia",
+    items: [
+      {
+        icon: "🎤",
+        title: "Głos także w 1 na 1 i treningach",
+        text: "Jeśli masz włączone wpisywanie głosem, przycisk „🎤 Przytrzymaj i mów” jest też w grach 1 na 1 (u tego, kto rzuca) i w treningach. W Celowaniu wystarczy „potrójna, pudło, pojedyncza”, w Dookoła tarczy „trafiona, pudło”, w Kończeniu „udało się” albo „nie”.",
       },
     ],
   },

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useLeague } from "@/components/league/LeagueProvider";
 import { LoadError, Loading } from "@/components/league/StatusScreens";
 import { RECORD_COLOR } from "@/components/achievements/AchievementToasts";
@@ -27,6 +27,7 @@ import { useMyTrainings } from "./useTrainings";
 import { forgetTraining, useTrainingSync } from "./useTrainingSync";
 import { TrainingConflict } from "./TrainingConflict";
 import { TrainingInsights } from "./TrainingInsights";
+import { TrainingVoice } from "./TrainingVoice";
 
 const num = (n: number) => n.toFixed(1).replace(".", ",");
 const buzz = (ms: number | number[]) => {
@@ -206,6 +207,9 @@ function Play({
         ? `${s.darts.length} ${dartsWord(s.darts.length)}`
         : `${Math.min(s.results.length + 1, s.targets.length)}/${s.targets.length}`;
 
+  // Przycisk głosu (gdy włączony w Opcjach) – tuż nad przyciskami wpisywania.
+  const voice = <TrainingVoice id={training.id} s={s} onChange={onChange} />;
+
   return (
     <div className="flex flex-1 flex-col gap-4 [@media(max-height:700px)]:gap-2">
       <header className="flex items-center gap-2">
@@ -249,10 +253,10 @@ function Play({
         </div>
       )}
 
-      {s.mode === "free" && <FreePlay s={s} onChange={onChange} />}
-      {s.mode === "aim" && <AimPlay s={s} onChange={onChange} />}
-      {s.mode === "clock" && <ClockPlay s={s} onChange={onChange} />}
-      {s.mode === "checkout" && <CheckoutPlay s={s} onChange={onChange} />}
+      {s.mode === "free" && <FreePlay s={s} onChange={onChange} voice={voice} />}
+      {s.mode === "aim" && <AimPlay s={s} onChange={onChange} voice={voice} />}
+      {s.mode === "clock" && <ClockPlay s={s} onChange={onChange} voice={voice} />}
+      {s.mode === "checkout" && <CheckoutPlay s={s} onChange={onChange} voice={voice} />}
 
       <div className="mt-auto flex flex-col gap-2">
         {s.mode === "free" && (
@@ -278,7 +282,7 @@ const bigKey =
   "flex min-h-20 items-center justify-center rounded-2xl text-2xl font-bold ring-1 transition active:scale-[0.97]";
 
 /** Swobodny: te same pola 1–20 co w grze, serie po 3 rzutki, bez celu. */
-function FreePlay({ s, onChange }: { s: Extract<TrainingState, { mode: "free" }>; onChange: (s: TrainingState) => void }) {
+function FreePlay({ s, onChange, voice }: { s: Extract<TrainingState, { mode: "free" }>; onChange: (s: TrainingState) => void; voice: ReactNode }) {
   const sum = freeSummary(s.darts);
   const done = s.darts.length - (s.darts.length % DARTS_PER_TURN);
   const open = s.darts.slice(done);
@@ -310,6 +314,7 @@ function FreePlay({ s, onChange }: { s: Extract<TrainingState, { mode: "free" }>
           )}
         </p>
       </section>
+      {voice}
       <DartPad
         remaining={Infinity}
         pending={pending}
@@ -320,7 +325,7 @@ function FreePlay({ s, onChange }: { s: Extract<TrainingState, { mode: "free" }>
   );
 }
 
-function AimPlay({ s, onChange }: { s: Extract<TrainingState, { mode: "aim" }>; onChange: (s: TrainingState) => void }) {
+function AimPlay({ s, onChange, voice }: { s: Extract<TrainingState, { mode: "aim" }>; onChange: (s: TrainingState) => void; voice: ReactNode }) {
   const sum = aimSummary(s.target, s.darts);
   const bull = s.target === "25";
   const [input] = useDartInput();
@@ -353,6 +358,7 @@ function AimPlay({ s, onChange }: { s: Extract<TrainingState, { mode: "aim" }>; 
         <Recent s={s} />
       </section>
       <p className="text-center text-sm text-muted">Gdzie trafiła rzutka?</p>
+      {voice}
       {board ? (
         <BoardKeys
           targets={aimKeys(s.target)}
@@ -383,7 +389,7 @@ function AimPlay({ s, onChange }: { s: Extract<TrainingState, { mode: "aim" }>; 
   );
 }
 
-function ClockPlay({ s, onChange }: { s: Extract<TrainingState, { mode: "clock" }>; onChange: (s: TrainingState) => void }) {
+function ClockPlay({ s, onChange, voice }: { s: Extract<TrainingState, { mode: "clock" }>; onChange: (s: TrainingState) => void; voice: ReactNode }) {
   const field = clockField(s.darts);
   const hits = field - 1;
   const [input] = useDartInput();
@@ -399,6 +405,7 @@ function ClockPlay({ s, onChange }: { s: Extract<TrainingState, { mode: "clock" 
         </p>
         <Recent s={s} />
       </section>
+      {voice}
       {input === "board" ? (
         <BoardKeys
           targets={targets}
@@ -480,9 +487,11 @@ function BoardKeys({ targets, onPick }: { targets: string[]; onPick: (key: strin
 function CheckoutPlay({
   s,
   onChange,
+  voice,
 }: {
   s: Extract<TrainingState, { mode: "checkout" }>;
   onChange: (s: TrainingState) => void;
+  voice: ReactNode;
 }) {
   const left = s.targets[s.results.length];
   const hint = checkout(left);
@@ -503,6 +512,7 @@ function CheckoutPlay({
         Udane: <strong className="text-ink">{done}</strong> z {s.results.length}
       </p>
       <Recent s={s} />
+      {voice}
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"

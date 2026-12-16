@@ -22,9 +22,9 @@ export function VoiceInputPicker() {
         </div>
       )}
       <p className="mt-2 text-sm text-muted">
-        W grze przytrzymaj „🎤 Przytrzymaj i mów”, powiedz serię (np. „dwa, tripple osiem, double dziewiętnaście”) i puść.
-        Zapis dopiero po potwierdzeniu. Klawiatura zostaje, a „⌨️ Ręcznie” wyłącza głos do końca gry. Dotyczy tego telefonu –
-        włącz na tym, który liczy punkty.
+        W grze, 1 na 1 i treningach przytrzymaj „🎤 Przytrzymaj i mów”, powiedz serię (np. „dwa, tripple osiem, double
+        dziewiętnaście”) i puść. Zapis dopiero po potwierdzeniu. Klawiatura zostaje, a „⌨️ Ręcznie” wyłącza głos do końca gry
+        albo treningu. Dotyczy tego telefonu – włącz na tym, który liczy punkty.
       </p>
       <p className="mt-1 text-sm text-muted">
         Mowę rozpoznaje telefon (Apple albo Google), potrzebny jest internet. Nic nie zapisujemy.
