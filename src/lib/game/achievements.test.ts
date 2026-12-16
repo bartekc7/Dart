@@ -32,9 +32,23 @@ function game(turns: Turn[], opts: Partial<AchGame> = {}): AchGame {
 const ids = (g: AchGame, member = "a") => Object.keys(addGame(emptyProgress(), member, g).unlocked).map(Number).sort((x, y) => x - y);
 
 describe("osiągnięcia", () => {
-  it("ma 75 pozycji z unikalnymi numerami", () => {
-    expect(ACHIEVEMENTS).toHaveLength(75);
-    expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(75);
+  it("ma 77 pozycji z unikalnymi numerami", () => {
+    expect(ACHIEVEMENTS).toHaveLength(77);
+    expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(77);
+  });
+
+  it("James Bond (0-0-7) i 07 zgłoś się (0-7-0) – liczy się kolejność", () => {
+    expect(ids(game([darts("a", ["0", "0", "7"])]))).toContain(76);
+    expect(ids(game([darts("a", ["0", "0", "7"])]))).not.toContain(77);
+    expect(ids(game([darts("a", ["0", "7", "0"])]))).toContain(77);
+    expect(ids(game([darts("a", ["0", "7", "0"])]))).not.toContain(76);
+    for (const f of [["7", "0", "0"], ["0", "0", "D7"], ["0", "T7", "0"], ["0", "7"]]) {
+      const got = ids(game([darts("a", f)]));
+      expect(got).not.toContain(76);
+      expect(got).not.toContain(77);
+    }
+    // Tryb sumy (bez pól) nie wie, w co trafiły rzutki.
+    expect(ids(game([sum("a", 7)]))).not.toContain(76);
   });
 
   it("gra w pojedynkę się nie liczy", () => {
