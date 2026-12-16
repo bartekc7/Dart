@@ -92,6 +92,8 @@ export const ACHIEVEMENTS: Achievement[] = [
   A(47, "special", "🎲", "Trzy razy szczęście", "Traf 3 różne pojedyncze pola w jednej kolejce.", true),
   A(48, "special", "🎆", "Wielki finał", "Zakończ mecz, zdobywając co najmniej 60 punktów w ostatniej kolejce."),
   A(49, "special", "💯", "Chłopak na 100", "Zdobądź co najmniej 100 punktów w jednej kolejce."),
+  A(76, "special", "🍸", "James Bond", "Rzuć w jednej kolejce po kolei: pudło, pudło, pojedyncze 7 (0-0-7).", true),
+  A(77, "special", "🚓", "07 zgłoś się", "Rzuć w jednej kolejce po kolei: pudło, pojedyncze 7, pudło (0-7-0).", true),
 
   A(50, "long", "📋", "Stażysta", "Rozegraj 10 meczów."),
   A(51, "long", "📝", "Umowa na czas określony", "Rozegraj 25 meczów."),
@@ -312,6 +314,9 @@ export function addGame(prev: AchProgress, memberId: string, game: AchGame): Ach
         if ([...f].sort().join() === "1,20,5") unlock(40, at);
         if (singles.length === 3 && new Set(singles).size === 3) unlock(47, at);
         if (f.every(isBullish)) unlock(75, at);
+        // Kolejność rzutek ma znaczenie; „7” = pojedyncze 7.
+        if (f.join() === "0,0,7") unlock(76, at);
+        if (f.join() === "0,7,0") unlock(77, at);
       }
       if (f.includes("25") && f.includes("D25")) unlock(41, at);
       if (singles.length && doubles.length && triples.length) unlock(74, at);
