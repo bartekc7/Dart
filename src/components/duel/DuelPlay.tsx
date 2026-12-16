@@ -24,6 +24,8 @@ import { useEntryMode } from "@/components/league/LeagueProvider";
 import { PlayerDot } from "@/components/ui/PlayerDot";
 import { DartPad, NO_DARTS, type PendingDarts } from "@/components/game/DartPad";
 import { Keypad } from "@/components/game/Keypad";
+import { DARTS_EXAMPLE, gameUnderstand, SUM_EXAMPLE, VoiceBar } from "@/components/game/VoiceEntry";
+import type { VoiceDart } from "@/lib/game/voice";
 import { AchievementToasts } from "@/components/achievements/AchievementToasts";
 import type { RecordEvent } from "@/lib/game/records";
 
@@ -98,6 +100,20 @@ export function DuelPlay({
       setFeedback({ text: (e as ApiError).message, bad: true });
     } finally {
       setBusy(false);
+    }
+  }
+
+  /** Rzutki z głosu (już potwierdzone): dopisane do wpisanych ręcznie; pełna seria od razu się zapisuje. */
+  function voiceDarts(said: VoiceDart[]) {
+    if (state.turns.length === 0 && firstDartAt === null) setFirstDartAt(clockNow());
+    const all = [...pending.darts, ...said.map((d) => d.value)];
+    const labels = [...pending.labels, ...said.map((d) => d.field)];
+    const sum = all.reduce((a, b) => a + b, 0);
+    if (all.length >= DARTS_PER_TURN || sum >= remaining) submit(sum, all, labels);
+    else {
+      const p = { darts: all, labels };
+      setPending(p);
+      publish(p);
     }
   }
 
@@ -264,6 +280,13 @@ export function DuelPlay({
           </div>
         ) : myTurn ? (
           <div className={busy ? "pointer-events-none opacity-60" : ""}>
+            <VoiceBar
+              key={`${state.turns.length}-${pending.darts.length}`}
+              offKey={duel.id}
+              who={player.name}
+              example={mode === "darts" ? DARTS_EXAMPLE : SUM_EXAMPLE}
+              understand={gameUnderstand({ mode, remaining, pending: pending.darts, onDarts: voiceDarts, onScore: (n) => submit(n) })}
+            />
             {mode === "darts" ? (
               <DartPad
                 key={`${state.turns.length}-${padKey}`}
@@ -334,6 +357,9 @@ function RivalTurn({ name, color, darts }: { name: string; color: string; darts:
     </div>
   );
 }
+
+/** Zegar poza renderem (wywoływany tylko z obsługi zdarzeń). */
+const clockNow = () => Date.now();
 
 function vibrate(pattern: number | number[]) {
   try {

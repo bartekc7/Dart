@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { DARTS_PER_TURN, fieldLabel } from "@/lib/game/engine";
 import {
   dartWords,
@@ -12,66 +12,98 @@ import {
   planScore,
   planSeries,
   type VoiceDart,
-  type VoiceDarts,
 } from "@/lib/game/voice";
-import { useVoiceConfirm } from "@/lib/game/storage";
-import { listen, type ListenError, type ListenHandle } from "@/lib/voice/listen";
+import { useVoiceConfirm, useVoiceInput, useVoiceOffGame } from "@/lib/game/storage";
+import { listen, useSpeechSupported, type ListenError, type ListenHandle } from "@/lib/voice/listen";
 import { say, stopSaying } from "@/lib/speech";
 
-type Option = { kind: "darts"; darts: VoiceDarts } | { kind: "score"; score: number };
+/** Jedno odczytanie tego, co powiedział gracz – do potwierdzenia albo wyboru. */
+export interface VoiceChoice {
+  /** Krótko, do listy „o co chodziło?” (np. „20 · 5 · 19”). */
+  label: string;
+  /** Po prawej na liście wyboru (np. „3 rz. · 44”). */
+  right?: string;
+  /** Duże okienka w potwierdzeniu (pole i podpis). */
+  chips: { big: string; small: string }[];
+  /** Linia pod okienkami (np. „razem 64 · zostanie 4”). */
+  summary?: ReactNode;
+  /** Czerwone ostrzeżenie (przekroczenie). */
+  warn?: string;
+  notes?: string[];
+  /** Co przeczytać przed „Zapisać?” (słownie). */
+  speak: string;
+  accept: () => void;
+}
+
+export interface Understood {
+  heard: string;
+  choices: VoiceChoice[];
+  /** Dopisek pod listą wyboru, gdy wersje różnią się mało ważnym szczegółem. */
+  chooseNote?: string;
+}
 
 type Phase =
   | { p: "idle" }
   | { p: "listening"; text: string; hold: boolean }
-  | { p: "confirm"; heard: string; option: Option }
-  | { p: "choose"; heard: string; options: Option[] }
+  | { p: "confirm"; heard: string; choice: VoiceChoice }
+  | { p: "choose"; heard: string; choices: VoiceChoice[]; note?: string }
   | { p: "unknown"; heard: string }
   | { p: "error"; error: ListenError; detail?: string };
 
 const ERRORS: Record<ListenError, string> = {
   denied:
     "Brak dostępu do mikrofonu. iPhone: Ustawienia › Aplikacje › Safari › Mikrofon (oraz włączone Dyktowanie). Android: kłódka przy adresie › Mikrofon › Zezwól.",
-  network: "Brak internetu – rozpoznawanie mowy go potrzebuje. Wpisz serię ręcznie.",
+  network: "Brak internetu – rozpoznawanie mowy go potrzebuje. Wpisz ręcznie.",
   unsupported: "Ta przeglądarka nie rozpoznaje mowy. Na iPhonie użyj Safari, na Androidzie Chrome.",
   other: "Mikrofon nie zadziałał. Spróbuj jeszcze raz albo wpisz ręcznie.",
 };
 
-/**
- * Wpisywanie serii głosem na telefonie, który liczy grę: przytrzymaj przycisk,
- * powiedz serię („dwa, tripple osiem, double dziewiętnaście” albo w trybie sumy
- * „czterdzieści pięć”), puść. Aplikacja pyta „dobrze usłyszałem?” i zapisuje
- * dopiero po „Tak” (dotknięciem albo słowem „tak”). Zapis idzie dokładnie tą
- * samą drogą co z klawiatury, a klawiatura zostaje pod spodem.
- */
-export function VoiceEntry({
-  mode,
-  player,
-  remaining,
-  pending,
-  onDarts,
-  onScore,
-  onManual,
-}: {
-  mode: "sum" | "darts";
-  player: string;
-  /** Ile zostało graczowi przed serią. */
-  remaining: number;
-  /** Punkty rzutek tej serii wpisanych już ręcznie (tryb rzutek). */
-  pending: number[];
-  onDarts: (darts: VoiceDart[]) => void;
-  onScore: (score: number) => void;
-  /** „⌨️ Ręcznie” – do końca gry bez głosu. */
+type EntryProps = {
+  /** Kto rzuca (w nagłówku pytania); pusty – bez imienia (trening). */
+  who: string;
+  /** Przykład frazy, gdy nie zrozumiano. */
+  example: string;
+  understand: (alternatives: string[]) => Understood;
   onManual: () => void;
-}) {
+};
+
+/**
+ * Przycisk głosu tam, gdzie wpisuje się wyniki (gra, 1 na 1, treningi), gdy jest
+ * włączony w Opcjach. „⌨️ Ręcznie” wyłącza go do końca tej gry/treningu (`offKey`),
+ * a „🎤 Wróć do wpisywania głosem” włącza z powrotem.
+ */
+export function VoiceBar({ offKey, ...props }: { offKey: string } & Omit<EntryProps, "onManual">) {
+  const [on] = useVoiceInput();
+  const supported = useSpeechSupported();
+  const [off, setOff] = useVoiceOffGame();
+  if (!on || !supported) return null;
+  if (off === offKey)
+    return (
+      <button
+        type="button"
+        onClick={() => setOff(null)}
+        className="mb-2 w-full rounded-xl border border-dashed border-line py-1.5 text-sm font-semibold text-muted active:bg-surface-2"
+      >
+        🎤 Wróć do wpisywania głosem
+      </button>
+    );
+  return <VoiceEntry {...props} onManual={() => setOff(offKey)} />;
+}
+
+/**
+ * Wpisywanie głosem: przytrzymaj przycisk, powiedz, puść. Aplikacja pyta
+ * „dobrze usłyszałem?” i zapisuje dopiero po „Tak” (dotknięciem albo słowem
+ * „tak”). `understand` zamienia warianty rozpoznania na odczytania do wyboru.
+ * Zmiana gracza/serii: daj nowy `key`, żeby przerwać słuchanie.
+ */
+export function VoiceEntry({ who, example, understand, onManual }: EntryProps) {
   const [phase, setPhase] = useState<Phase>({ p: "idle" });
   const [askVoice] = useVoiceConfirm();
   const [voiceAsk, setVoiceAsk] = useState(false); // telefon czeka na „tak/nie”
   const [fails, setFails] = useState(0);
   const handle = useRef<ListenHandle | null>(null);
   const confirmHandle = useRef<ListenHandle | null>(null);
-  const maxDarts = DARTS_PER_TURN - pending.length;
 
-  // Zamknięcie ekranu (i zmiana gracza – ekran gry daje nowy `key`) przerywa słuchanie.
   useEffect(
     () => () => {
       handle.current?.abort();
@@ -93,7 +125,7 @@ export function VoiceEntry({
     setPhase({ p: "idle" });
   }
 
-  /** Start słuchania serii: przytrzymanie (hold) albo „Powtórz” (kończy się samo po ciszy). */
+  /** Start słuchania: przytrzymanie (hold) albo „Powtórz” (kończy się samo po ciszy). */
   function start(hold: boolean) {
     stopConfirmListening();
     stopSaying();
@@ -105,7 +137,7 @@ export function VoiceEntry({
       onInterim: (text) => setPhase((ph) => (ph.p === "listening" ? { ...ph, text } : ph)),
       onDone: (alts) => {
         handle.current = null;
-        understand(alts);
+        handleResult(alts);
       },
       onError: (error, detail) => {
         handle.current = null;
@@ -119,41 +151,27 @@ export function VoiceEntry({
     handle.current?.stop();
   }
 
-  function understand(alts: string[]) {
-    let heard: string;
-    let options: Option[];
-    if (mode === "darts") {
-      const m = firstMatch(alts, (t) => parseDarts(t, maxDarts));
-      heard = m.heard;
-      options = m.results.map((darts) => ({ kind: "darts", darts }));
-    } else {
-      const m = firstMatch(alts, parseScore);
-      heard = m.heard;
-      options = m.results.map((score) => ({ kind: "score", score }));
-    }
-    if (!options.length) {
+  function handleResult(alts: string[]) {
+    const { heard, choices, chooseNote } = understand(alts);
+    if (!choices.length) {
       setFails((f) => f + 1);
       vibrate([40, 40, 40]);
       setPhase({ p: "unknown", heard });
       return;
     }
     setFails(0);
-    if (options.length > 1) {
-      setPhase({ p: "choose", heard, options: options.slice(0, 2) });
+    if (choices.length > 1) {
+      setPhase({ p: "choose", heard, choices: choices.slice(0, 2), note: chooseNote });
       say("Która wersja?");
       return;
     }
-    ask(heard, options[0]);
+    ask(heard, choices[0]);
   }
 
   /** Pytanie „dobrze usłyszałem?” – na ekranie i na głos; potem nasłuch „tak/nie”. */
-  function ask(heard: string, option: Option) {
-    setPhase({ p: "confirm", heard, option });
-    const s = summary(option);
-    const what =
-      option.kind === "darts" ? s.series.counted.map((d) => dartWords(d.field)).join(", ") : numberWords(option.score);
-    const after = s.bust ? "Za dużo, seria się nie liczy." : s.finished ? "Koniec!" : `Zostanie ${numberWords(s.left)}.`;
-    say(`${what}. ${after} Zapisać?`, () => {
+  function ask(heard: string, choice: VoiceChoice) {
+    setPhase({ p: "confirm", heard, choice });
+    say(`${choice.speak} Zapisać?`, () => {
       if (!askVoice) return;
       // Słuchamy „tak / nie” kilka sekund; nic sensownego – czekamy na dotknięcie.
       setVoiceAsk(true);
@@ -163,7 +181,7 @@ export function VoiceEntry({
           confirmHandle.current = null;
           setVoiceAsk(false);
           const answer = alts.map(parseConfirm).find((a) => a !== null) ?? null;
-          if (answer === true) accept(option);
+          if (answer === true) accept(choice);
           else if (answer === false) start(false);
         },
         onError: () => {
@@ -178,21 +196,11 @@ export function VoiceEntry({
     });
   }
 
-  function summary(option: Option) {
-    if (option.kind === "darts") {
-      const series = planSeries(remaining, pending, option.darts.darts);
-      return { series, left: series.left, bust: series.bust, finished: series.finished, total: series.total };
-    }
-    const s = planScore(remaining, option.score);
-    return { series: null as never, ...s, total: option.score };
-  }
-
-  function accept(option: Option) {
+  function accept(choice: VoiceChoice) {
     stopConfirmListening();
     stopSaying();
     setPhase({ p: "idle" });
-    if (option.kind === "darts") onDarts(planSeries(remaining, pending, option.darts.darts).counted);
-    else onScore(option.score);
+    choice.accept();
   }
 
   const listening = phase.p === "listening";
@@ -202,7 +210,7 @@ export function VoiceEntry({
       <div className="mb-2 flex gap-2">
         <button
           type="button"
-          aria-label="Przytrzymaj i powiedz serię"
+          aria-label="Przytrzymaj i powiedz"
           onPointerDown={(e) => {
             e.preventDefault();
             try {
@@ -229,7 +237,7 @@ export function VoiceEntry({
             close();
             onManual();
           }}
-          className="h-12 shrink-0 whitespace-nowrap rounded-2xl bg-surface px-3 text-sm max-[380px]:px-2 font-semibold text-muted ring-1 ring-line active:scale-95"
+          className="h-12 shrink-0 whitespace-nowrap rounded-2xl bg-surface px-3 text-sm font-semibold text-muted ring-1 ring-line active:scale-95 max-[380px]:px-2"
         >
           ⌨️ Ręcznie
         </button>
@@ -245,45 +253,33 @@ export function VoiceEntry({
           >
             {phase.p === "confirm" && (
               <Confirm
-                player={player}
+                who={who}
                 heard={phase.heard}
-                pending={pending.length}
-                option={phase.option}
-                s={summary(phase.option)}
+                choice={phase.choice}
                 voiceAsk={voiceAsk}
-                onYes={() => accept(phase.option)}
+                onYes={() => accept(phase.choice)}
                 onRepeat={() => start(false)}
                 onManual={close}
               />
             )}
             {phase.p === "choose" && (
               <>
-                <p className="font-semibold text-muted">{player} – o co chodziło?</p>
+                <p className="font-semibold text-muted">{who ? `${who} – o co chodziło?` : "O co chodziło?"}</p>
                 <Heard text={phase.heard} />
                 <div className="mt-3 flex flex-col gap-2">
-                  {phase.options.map((o, i) => {
-                    const s = summary(o);
-                    return (
-                      <button
-                        key={i}
-                        type="button"
-                        onClick={() => ask(phase.heard, o)}
-                        className="flex min-h-16 items-center justify-between rounded-2xl bg-surface px-4 ring-2 ring-line active:scale-[0.98]"
-                      >
-                        <span className="font-mono text-2xl font-bold">
-                          {o.kind === "darts" ? o.darts.darts.map((d) => fieldLabel(d.field)).join(" · ") : o.score}
-                        </span>
-                        <span className="text-muted">
-                          {o.kind === "darts" && `${o.darts.darts.length} rz. · `}
-                          <b className="font-mono text-ink">{s.total}</b>
-                        </span>
-                      </button>
-                    );
-                  })}
+                  {phase.choices.map((c, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => ask(phase.heard, c)}
+                      className="flex min-h-16 items-center justify-between rounded-2xl bg-surface px-4 ring-2 ring-line active:scale-[0.98]"
+                    >
+                      <span className="font-mono text-2xl font-bold">{c.label}</span>
+                      {c.right && <span className="text-muted">{c.right}</span>}
+                    </button>
+                  ))}
                 </div>
-                {phase.options.every((o) => summary(o).total === summary(phase.options[0]).total) && (
-                  <p className="mt-2 text-sm text-muted">Wynik ten sam – różni się tylko zapis pól do statystyk.</p>
-                )}
+                {phase.note && <p className="mt-2 text-sm text-muted">{phase.note}</p>}
                 <SecondRow onRepeat={() => start(false)} onManual={close} />
               </>
             )}
@@ -292,9 +288,9 @@ export function VoiceEntry({
                 <p className="text-lg font-semibold">{phase.heard ? "Nie zrozumiałem" : "Nic nie usłyszałem"}</p>
                 {phase.heard && <Heard text={phase.heard} />}
                 <p className="mt-2 text-muted">
-                  {phase.heard ? "Powiedz każdą rzutkę po kolei, np." : "Przytrzymaj przycisk przez cały czas mówienia, np."}
+                  {phase.heard ? "Powiedz to np. tak:" : "Przytrzymaj przycisk przez cały czas mówienia, np."}
                   <br />
-                  <b className="text-ink">{mode === "darts" ? "„dwa, tripple osiem, double dziewiętnaście”" : "„czterdzieści pięć”"}</b>
+                  <b className="text-ink">{example}</b>
                 </p>
                 {fails >= 2 && (
                   <button
@@ -305,7 +301,7 @@ export function VoiceEntry({
                     }}
                     className="mt-3 w-full rounded-2xl bg-surface py-3 font-semibold ring-1 ring-line"
                   >
-                    Za głośno? ⌨️ Przełącz na ręczne do końca gry
+                    Za głośno? ⌨️ Przełącz na ręczne
                   </button>
                 )}
                 <button type="button" onClick={() => start(false)} className="mt-3 min-h-14 w-full rounded-2xl bg-green text-lg font-bold text-white">
@@ -351,63 +347,45 @@ function SecondRow({ onRepeat, onManual }: { onRepeat: () => void; onManual: () 
 }
 
 function Confirm({
-  player,
+  who,
   heard,
-  pending,
-  option,
-  s,
+  choice,
   voiceAsk,
   onYes,
   onRepeat,
   onManual,
 }: {
-  player: string;
+  who: string;
   heard: string;
-  pending: number;
-  option: Option;
-  s: { series: ReturnType<typeof planSeries>; left: number; bust: boolean; finished: boolean; total: number };
+  choice: VoiceChoice;
   voiceAsk: boolean;
   onYes: () => void;
   onRepeat: () => void;
   onManual: () => void;
 }) {
+  const single = choice.chips.length === 1;
   return (
     <>
-      <p className="font-semibold text-muted">{player} – dobrze usłyszałem?</p>
+      <p className="font-semibold text-muted">{who ? `${who} – dobrze usłyszałem?` : "Dobrze usłyszałem?"}</p>
       <Heard text={heard} />
-      {option.kind === "darts" ? (
-        <div className="mt-3 flex justify-center gap-2">
-          {s.series.counted.map((d, i) => (
-            <span key={i} className="min-w-20 rounded-2xl bg-surface px-3 py-2 ring-1 ring-line">
-              <span className="block font-mono text-3xl font-bold">{fieldLabel(d.field) === "0" ? "✕" : fieldLabel(d.field)}</span>
-              <span className="text-xs text-muted">{d.field === "0" ? "pudło" : `${d.value} pkt`}</span>
-            </span>
-          ))}
-        </div>
-      ) : (
-        <p className="mt-3">
-          <span className="inline-block min-w-36 rounded-2xl bg-surface px-4 py-2 ring-1 ring-line">
-            <span className="block font-mono text-5xl font-bold">{option.score}</span>
-            <span className="text-xs text-muted">punktów w serii</span>
+      <div className="mt-3 flex justify-center gap-2">
+        {choice.chips.map((c, i) => (
+          <span key={i} className={`rounded-2xl bg-surface px-3 py-2 ring-1 ring-line ${single ? "min-w-36" : "min-w-20"}`}>
+            <span className={`block font-mono font-bold ${single ? "text-5xl" : "text-3xl"}`}>{c.big}</span>
+            <span className="text-xs text-muted">{c.small}</span>
           </span>
-        </p>
-      )}
-      {s.bust ? (
-        <p className="mt-3 rounded-2xl bg-red/15 px-3 py-2 font-semibold text-red ring-1 ring-red/50">
-          {s.total} to za dużo (zostało {s.left}) – seria się nie liczy
-        </p>
+        ))}
+      </div>
+      {choice.warn ? (
+        <p className="mt-3 rounded-2xl bg-red/15 px-3 py-2 font-semibold text-red ring-1 ring-red/50">{choice.warn}</p>
       ) : (
-        <p className="mt-3 text-lg">
-          {option.kind === "darts" && pending > 0 && <span className="text-muted">z wpisanymi ręcznie · </span>}
-          razem <b className="font-mono text-2xl">{s.total}</b> · {s.finished ? <b>koniec! 🎯</b> : <>zostanie <b className="font-mono text-2xl">{s.left}</b></>}
+        choice.summary && <p className="mt-3 text-lg">{choice.summary}</p>
+      )}
+      {choice.notes?.map((n) => (
+        <p key={n} className="mt-1 text-sm text-muted">
+          {n}
         </p>
-      )}
-      {option.kind === "darts" && s.series.dropped > 0 && (
-        <p className="mt-1 text-sm text-muted">Rzutki po zakończeniu serii się nie liczą.</p>
-      )}
-      {option.kind === "darts" && !s.series.complete && (
-        <p className="mt-1 text-sm text-muted">To nie cała seria – resztę rzutek dopowiesz albo wpiszesz.</p>
-      )}
+      ))}
       <p className="mt-1 min-h-5 text-sm text-green">{voiceAsk ? "🎤 Powiedz „tak” albo „nie”" : ""}</p>
       <button type="button" onClick={onYes} className="mt-2 min-h-16 w-full rounded-2xl bg-green text-xl font-bold text-white active:scale-[0.98]">
         ✓ Tak, zapisz
@@ -415,6 +393,86 @@ function Confirm({
       <SecondRow onRepeat={onRepeat} onManual={onManual} />
     </>
   );
+}
+
+/* ---------- gra (liga i 1 na 1) ---------- */
+
+export const DARTS_EXAMPLE = "„dwa, tripple osiem, double dziewiętnaście”";
+export const SUM_EXAMPLE = "„czterdzieści pięć”";
+
+export const dartChip = (field: string, value: number) => ({
+  big: field === "0" ? "✕" : fieldLabel(field),
+  small: field === "0" ? "pudło" : `${value} pkt`,
+});
+
+/**
+ * Odczytania serii w grze: rzutki (dopisane do wpisanych już ręcznie) albo
+ * suma. Przekroczenie i zejście do 0 jak w engine.
+ */
+export function gameUnderstand({
+  mode,
+  remaining,
+  pending,
+  onDarts,
+  onScore,
+}: {
+  mode: "sum" | "darts";
+  /** Ile zostało graczowi przed serią. */
+  remaining: number;
+  /** Punkty rzutek tej serii wpisanych już ręcznie. */
+  pending: number[];
+  onDarts: (darts: VoiceDart[]) => void;
+  onScore: (score: number) => void;
+}): (alts: string[]) => Understood {
+  return (alts) => {
+    if (mode === "darts") {
+      const m = firstMatch(alts, (t) => parseDarts(t, DARTS_PER_TURN - pending.length));
+      const totals = new Set<number>();
+      const choices = m.results.map((r): VoiceChoice => {
+        const s = planSeries(remaining, pending, r.darts);
+        totals.add(s.total);
+        const notes: string[] = [];
+        if (s.dropped) notes.push("Rzutki po zakończeniu serii się nie liczą.");
+        if (!s.complete) notes.push("To nie cała seria – resztę rzutek dopowiesz albo wpiszesz.");
+        return {
+          label: r.darts.map((d) => fieldLabel(d.field)).join(" · "),
+          right: `${r.darts.length} rz. · ${s.total}`,
+          chips: s.counted.map((d) => dartChip(d.field, d.value)),
+          summary: (
+            <>
+              {pending.length > 0 && <span className="text-muted">z wpisanymi ręcznie · </span>}
+              razem <b className="font-mono text-2xl">{s.total}</b> ·{" "}
+              {s.finished ? <b>koniec! 🎯</b> : <>zostanie <b className="font-mono text-2xl">{s.left}</b></>}
+            </>
+          ),
+          warn: s.bust ? `${s.total} to za dużo (zostało ${remaining}) – seria się nie liczy` : undefined,
+          notes,
+          speak: `${s.counted.map((d) => dartWords(d.field)).join(", ")}. ${s.bust ? "Za dużo, seria się nie liczy." : s.finished ? "Koniec!" : `Zostanie ${numberWords(s.left)}.`}`,
+          accept: () => onDarts(s.counted),
+        };
+      });
+      return {
+        heard: m.heard,
+        choices,
+        chooseNote: choices.length > 1 && totals.size === 1 ? "Wynik ten sam – różni się tylko zapis pól do statystyk." : undefined,
+      };
+    }
+    const m = firstMatch(alts, parseScore);
+    return {
+      heard: m.heard,
+      choices: m.results.map((score): VoiceChoice => {
+        const s = planScore(remaining, score);
+        return {
+          label: String(score),
+          chips: [{ big: String(score), small: "punktów w serii" }],
+          summary: s.finished ? <b>koniec! 🎯</b> : <>zostanie <b className="font-mono text-2xl">{s.left}</b></>,
+          warn: s.bust ? `${score} to za dużo (zostało ${remaining}) – seria się nie liczy` : undefined,
+          speak: `${numberWords(score)}. ${s.bust ? "Za dużo, seria się nie liczy." : s.finished ? "Koniec!" : `Zostanie ${numberWords(s.left)}.`}`,
+          accept: () => onScore(score),
+        };
+      }),
+    };
+  };
 }
 
 function vibrate(pattern: number | number[]) {
