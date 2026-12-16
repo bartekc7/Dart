@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 /**
  * Nie pozwala wygasić ekranu, dopóki komponent jest widoczny (np. w trakcie gry).
@@ -32,4 +32,25 @@ export function useWakeLock(active = true) {
       lock?.release().catch(() => {});
     };
   }, [active]);
+}
+
+/** Po ilu minutach bez zmian w grze podgląd pozwala już wygasić ekran. */
+export const WATCH_IDLE_MS = 10 * 60 * 1000;
+
+/**
+ * Jak `useWakeLock`, ale tylko dopóki `key` (np. czas ostatniej zmiany gry)
+ * zmienia się co najmniej raz na `idleMs`. Gdy ktoś zostawi podgląd na stole,
+ * a gra stoi, ekran po tym czasie znowu może zgasnąć. Nowa zmiana wznawia blokadę.
+ * Czas liczymy od chwili, gdy ten telefon zobaczył zmianę (bez zegara serwera).
+ */
+export function useWakeLockWhileChanging(key: string, active = true, idleMs = WATCH_IDLE_MS) {
+  // Klucz, przy którym minął limit; nowa zmiana gry (inny klucz) od razu wznawia blokadę.
+  const [idleKey, setIdleKey] = useState<string | null>(null);
+  const idle = idleKey === key;
+  useEffect(() => {
+    if (!active) return;
+    const timer = setTimeout(() => setIdleKey(key), idleMs);
+    return () => clearTimeout(timer);
+  }, [key, active, idleMs]);
+  useWakeLock(active && !idle);
 }

@@ -230,16 +230,13 @@ create table if not exists schema_meta (
 const REPAIR_VERSION = "1";
 export const SCHEMA_VERSION = createHash("sha256").update(SCHEMA).update(REPAIR_VERSION).digest("hex").slice(0, 16);
 
-/** Czy baza ma już aktualny schemat (jedno szybkie zapytanie zamiast kilkudziesięciu poleceń). */
+/** Czy baza ma już aktualny schemat (dwa szybkie zapytania zamiast kilkudziesięciu poleceń). */
 async function schemaIsCurrent(db: Db): Promise<boolean> {
-  try {
-    const { rows } = await db.query("select value from schema_meta where key = 'schema'");
-    return rows[0]?.value === SCHEMA_VERSION;
-  } catch (e) {
-    // Brak tabeli (pierwsze uruchomienie po tej zmianie albo pusta baza) – zakładamy wszystko.
-    if ((e as { code?: unknown } | null)?.code === "42P01") return false;
-    throw e;
-  }
+  // Bez błędu „brak tabeli”, bo ten przerwałby transakcję, w której sprawdzamy drugi raz.
+  const { rows: meta } = await db.query("select to_regclass('schema_meta') is not null as ok");
+  if (!meta[0]?.ok) return false; // pierwsze uruchomienie albo pusta baza – zakładamy wszystko
+  const { rows } = await db.query("select value from schema_meta where key = 'schema'");
+  return rows[0]?.value === SCHEMA_VERSION;
 }
 
 /**
@@ -258,19 +255,25 @@ export function isTransientDbError(e: unknown): boolean {
   return typeof code === "string" && TRANSIENT_CODES.has(code);
 }
 
-export async function ensureSchema(db: Db, delays: number[] = [150, 400, 900]) {
+export async function ensureSchema(db: Pool, delays: number[] = [150, 400, 900]) {
   if (await schemaIsCurrent(db)) return;
   for (let attempt = 0; ; attempt++) {
     try {
-      // Jedno zapytanie z wieloma poleceniami = jedna transakcja, więc blokada
-      // trzyma do końca zakładania tabel i sama się zwalnia.
-      await db.query(`select pg_advisory_xact_lock(${SCHEMA_LOCK_KEY});\n${SCHEMA}`);
-      await restoreRemovedResults(db);
-      await db.query(
-        `insert into schema_meta (key, value) values ('schema', $1)
-         on conflict (key) do update set value = excluded.value`,
-        [SCHEMA_VERSION],
-      );
+      // Zakładanie tabel, naprawa wyników i wpis wersji w jednej transakcji pod blokadą.
+      // Naprawa (czyta games/live_games/game_results) poza blokadą ścierała się z `alter table`
+      // innej funkcji i Postgres zgłaszał „deadlock detected”.
+      await inTransaction(db, async (c) => {
+        await c.query(`select pg_advisory_xact_lock(${SCHEMA_LOCK_KEY})`);
+        // Ktoś mógł skończyć, kiedy czekaliśmy na blokadę.
+        if (await schemaIsCurrent(c)) return;
+        await c.query(SCHEMA);
+        await restoreRemovedResults(c);
+        await c.query(
+          `insert into schema_meta (key, value) values ('schema', $1)
+           on conflict (key) do update set value = excluded.value`,
+          [SCHEMA_VERSION],
+        );
+      });
       return;
     } catch (e) {
       const wait = delays[attempt];
