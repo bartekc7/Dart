@@ -22,6 +22,11 @@ import { GameAchievements } from "@/components/achievements/GameAchievements";
 import { useGameAchievements, useGameRecords } from "@/components/achievements/useAchievements";
 import { AchCount } from "@/components/achievements/AchBadge";
 import { removeLive } from "@/lib/live/publish";
+import { isCollecting, lobbyStatus } from "@/lib/live/lobby";
+import { LobbyPlayers } from "./LobbyPlayers";
+import { answerGame, GameInviteCard } from "./GameInvite";
+import { FormError } from "@/components/ui/Field";
+import type { ApiError } from "@/lib/api";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
 /** Trwająca gra: szybko; zakończona już się nie zmieni. */
@@ -43,6 +48,8 @@ export function LiveView({ id }: { id: string }) {
   }
 
   const game = poll.data.game;
+  if (!game.finished && isCollecting(game.lobby, game.state.players.map((p) => p.id), game.state.turns.length))
+    return <Collecting game={game} myId={me.member.id} />;
   return game.finished ? (
     <Finished game={game} myId={me.member.id} />
   ) : (
@@ -171,6 +178,57 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
         Punkty wpisuje {game.scorer.name ?? "inny telefon"}. Ekran odświeża się sam.
       </p>
       {state.turns.length === 0 && <CancelUnstarted id={game.id} />}
+    </div>
+  );
+}
+
+/**
+ * Gra zbiera potwierdzenia: kto już gra, na kogo czekamy. Zaproszony gracz
+ * odpowiada tutaj (to samo co w oknie zaproszenia).
+ */
+function Collecting({ game, myId }: { game: LiveGame; myId: string }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { state, lobby } = game;
+  const statusOf = (id: string) => lobbyStatus(lobby, id);
+  const mine = state.players.some((p) => p.id === myId) ? statusOf(myId) : null;
+  const host = state.players.find((p) => p.id === lobby?.by)?.name ?? game.scorer.name ?? "Ktoś";
+
+  async function onAnswer(yes: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      await answerGame(game.id, yes);
+      if (!yes) router.push("/");
+    } catch (e) {
+      setError((e as ApiError).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      {mine === "waiting" ? (
+        <GameInviteCard
+          invite={{ by: host, target: state.settings.target, players: state.players.map((p) => p.name) }}
+          busy={busy}
+          error={error}
+          onAnswer={onAnswer}
+        />
+      ) : (
+        <section className="rounded-3xl bg-surface-2 px-4 py-4 text-center ring-1 ring-line">
+          <p className="text-sm uppercase tracking-wider text-muted">Gra do {state.settings.target}</p>
+          <p className="mt-1 text-xl font-bold">
+            {mine === "no" ? "Nie grasz w tej grze" : "Czekamy na pozostałych graczy"}
+          </p>
+          <p className="mt-1 text-sm text-muted">Zaprasza {host}. Gra ruszy, gdy wszyscy potwierdzą.</p>
+          <FormError message={error} />
+        </section>
+      )}
+      <LobbyPlayers players={state.players} statusOf={statusOf} myId={myId} />
+      <CancelUnstarted id={game.id} />
     </div>
   );
 }

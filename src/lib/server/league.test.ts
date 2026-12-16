@@ -21,10 +21,8 @@ import {
   listMembers,
   makeOrganizer,
   newDeviceToken,
-  publishLiveGame,
   recentGamesOf,
   requireMe,
-  saveGame,
   createRecoveryCode,
   memberStats,
   leagueStats,
@@ -42,6 +40,7 @@ import {
   leagueMonthCard,
   leagueMonths,
 } from "./league";
+import { publishC, saveC } from "./testConfirm";
 
 /**
  * Testy na prawdziwym Postgresie. Uruchom z TEST_DATABASE_URL, np.
@@ -161,8 +160,8 @@ describe.skipIf(!url)("liga w bazie", () => {
     const players = [ids.Ania, ids.Bartek, ids.Celina];
     // Ania 101 (1.), Bartek 50, Celina 101 (2.) → Bartek 3.
     const game = { id: "g1", target: 101, players, turns: [101, 50, 101].map((s) => ({ scored: s })) };
-    await saveGame(db, me, game);
-    await saveGame(db, me, game); // drugi zapis tej samej gry nie dubluje
+    await saveC(db, me, game);
+    await saveC(db, me, game); // drugi zapis tej samej gry nie dubluje
     let r = await leagueRanking(db, me.league.id);
     expect(r.games).toBe(1);
     expect(r.rows.map((x) => [x.name, x.avgPlace])).toEqual([
@@ -173,7 +172,7 @@ describe.skipIf(!url)("liga w bazie", () => {
 
     // Czas gry: od pierwszej rzutki do ostatniej serii; stara gra bez czasów ma null.
     const t0 = Date.now() - 600_000;
-    await saveGame(db, me, {
+    await saveC(db, me, {
       ...game,
       id: "g9",
       startedAt: t0,
@@ -197,7 +196,7 @@ describe.skipIf(!url)("liga w bazie", () => {
       ["Bartek", 50],
     ]);
     // … razem z serią za dużo (Bartek 120 przy 101 do końca).
-    await saveGame(db, me, { ...game, id: "gb", turns: [60, 120, 101, 41].map((s) => ({ scored: s })) });
+    await saveC(db, me, { ...game, id: "gb", turns: [60, 120, 101, 41].map((s) => ({ scored: s })) });
     const bust = (await leagueGames(db, me.league.id)).find((g) => g.id === "gb")!;
     expect(bust.results.map((x) => [x.name, x.thrown])).toEqual([
       ["Celina", 101],
@@ -206,14 +205,14 @@ describe.skipIf(!url)("liga w bazie", () => {
     ]);
     await deleteGame(db, me, "gb");
     // Czas z przyszłości (zły zegar) nie trafia do bazy.
-    await saveGame(db, me, { ...game, id: "g9", turns: [101, 50, 101].map((s) => ({ scored: s, at: Date.now() + 86_400_000 })) });
+    await saveC(db, me, { ...game, id: "g9", turns: [101, 50, 101].map((s) => ({ scored: s, at: Date.now() + 86_400_000 })) });
     expect((await db.query("select started_at from games where id = 'g9'")).rows[0].started_at).toBeNull();
     await deleteGame(db, me, "g9");
 
-    await expect(saveGame(db, me, { ...game, id: "g2", turns: [{ scored: 101 }] })).rejects.toThrow(
+    await expect(saveC(db, me, { ...game, id: "g2", turns: [{ scored: 101 }] })).rejects.toThrow(
       /nie jest zakończona/,
     );
-    await expect(saveGame(db, me, { ...game, id: "g3", turns: [{ scored: 999 }] })).rejects.toThrow(
+    await expect(saveC(db, me, { ...game, id: "g3", turns: [{ scored: 999 }] })).rejects.toThrow(
       /Nieprawidłowe/,
     );
 
@@ -223,21 +222,21 @@ describe.skipIf(!url)("liga w bazie", () => {
       id: "g4",
       turns: [{ scored: 101, darts: first }, { scored: 50 }, { scored: 101, darts: [51, 50] }],
     });
-    await expect(saveGame(db, me, withDarts([60, 40]))).rejects.toThrow(/Nieprawidłowe/);
-    await expect(saveGame(db, me, withDarts([60, 41]))).rejects.toThrow(/Nieprawidłowe/);
-    await saveGame(db, me, withDarts([60, 1, 40]));
+    await expect(saveC(db, me, withDarts([60, 40]))).rejects.toThrow(/Nieprawidłowe/);
+    await expect(saveC(db, me, withDarts([60, 41]))).rejects.toThrow(/Nieprawidłowe/);
+    await saveC(db, me, withDarts([60, 1, 40]));
     const { rows } = await db.query("select turns from games where id = 'g4'");
     expect(rows[0].turns[0].darts).toEqual([60, 1, 40]);
     await deleteGame(db, me, "g4");
 
     // „Zakończ grę”: Ania kończy, reszta według punktów (Celina 41 zostało, Bartek 71).
-    await expect(saveGame(db, me, { ...game, id: "g8", turns: [{ scored: 101 }, { scored: 30 }] })).rejects.toThrow(
+    await expect(saveC(db, me, { ...game, id: "g8", turns: [{ scored: 101 }, { scored: 30 }] })).rejects.toThrow(
       /nie jest zakończona/,
     );
-    await saveGame(db, me, { ...game, id: "g8", ended: true, turns: [101, 30, 60].map((s) => ({ scored: s })) });
+    await saveC(db, me, { ...game, id: "g8", ended: true, turns: [101, 30, 60].map((s) => ({ scored: s })) });
     const ended = await db.query("select member_id, place from game_results where game_id = 'g8' order by place");
     expect(ended.rows.map((x) => x.member_id)).toEqual([ids.Ania, ids.Celina, ids.Bartek]);
-    await expect(saveGame(db, me, { ...game, id: "g9", ended: true, turns: [{ scored: 30 }] })).rejects.toThrow(
+    await expect(saveC(db, me, { ...game, id: "g9", ended: true, turns: [{ scored: 30 }] })).rejects.toThrow(
       /Nieprawidłowe/,
     );
     // Karta gracza: g1 (Bartek 3., seria 50) + g8 (Bartek 3., seria 30).
@@ -264,7 +263,7 @@ describe.skipIf(!url)("liga w bazie", () => {
     const me = await requireMe(db, ania);
     const ids = Object.fromEntries((await listMembers(db, me.league.id)).map((m) => [m.name, m.id]));
     const players = [ids.Bartek, ids.Celina, ids.Ania];
-    await saveGame(db, me, { id: "h1", target: 101, players, turns: [{ scored: 101 }, { scored: 101 }] });
+    await saveC(db, me, { id: "h1", target: 101, players, turns: [{ scored: 101 }, { scored: 101 }] });
     const mine = await recentGamesOf(db, ids.Ania);
     expect(mine).toMatchObject([{ id: "h1", place: 3, players: 3, target: 101 }]);
   });
@@ -275,20 +274,20 @@ describe.skipIf(!url)("liga w bazie", () => {
     const ids = Object.fromEntries((await listMembers(db, me.league.id)).map((m) => [m.name, m.id]));
     const base = { id: "live1", target: 101, players: [ids.Ania, ids.Bartek, ids.Celina] };
 
-    await publishLiveGame(db, me, { ...base, turns: [], rev: 1 });
-    await publishLiveGame(db, me, { ...base, turns: [{ scored: 40 }], rev: 3 });
-    expect((await publishLiveGame(db, me, { ...base, turns: [], rev: 2 })).updated).toBe(false);
+    await publishC(db, me, { ...base, turns: [], rev: 1 });
+    await publishC(db, me, { ...base, turns: [{ scored: 40 }], rev: 3 });
+    expect((await publishC(db, me, { ...base, turns: [], rev: 2 })).updated).toBe(false);
 
     const [g] = await liveGames(db, viewer.league.id);
     expect(g).toMatchObject({ id: "live1", finished: false, scorer: { name: "Ania" } });
     expect(g.state.turns).toHaveLength(1);
     expect(g.state.players.map((p) => p.name)).toEqual(["Ania", "Bartek", "Celina"]);
 
-    await publishLiveGame(db, me, { ...base, turns: [40, 101, 101].map((s) => ({ scored: s })), rev: 4 });
+    await publishC(db, me, { ...base, turns: [40, 101, 101].map((s) => ({ scored: s })), rev: 4 });
     expect((await liveGame(db, viewer.league.id, "live1"))?.finished).toBe(true);
 
     await expect(
-      publishLiveGame(db, me, { ...base, turns: [{ scored: 999 }], rev: 5 }),
+      publishC(db, me, { ...base, turns: [{ scored: 999 }], rev: 5 }),
     ).rejects.toThrow(/Nieprawidłowe/);
 
     await deleteLiveGame(db, me, "live1");
@@ -303,26 +302,26 @@ describe.skipIf(!url)("liga w bazie", () => {
 
     // Anulowanie dochodzi do serwera przed startem gry (wolne łącze, zimny start funkcji).
     expect(await deleteLiveGame(db, me, "wyscig")).toEqual({ cancelled: false });
-    const late = await publishLiveGame(db, me, { ...base, id: "wyscig", turns: [], rev: 1 });
+    const late = await publishC(db, me, { ...base, id: "wyscig", turns: [], rev: 1 });
     expect(late).toMatchObject({ updated: false, cancelled: true });
     expect(await liveGames(db, viewer.league.id)).toEqual([]);
     expect(await liveGame(db, viewer.league.id, "wyscig")).toBeNull();
 
     // Start doszedł pierwszy, anulowanie po nim – kolejny spóźniony zapis też nie wskrzesza gry.
-    await publishLiveGame(db, me, { ...base, id: "zwykla", turns: [], rev: 1 });
+    await publishC(db, me, { ...base, id: "zwykla", turns: [], rev: 1 });
     expect(await deleteLiveGame(db, me, "zwykla")).toEqual({ cancelled: true });
-    expect((await publishLiveGame(db, me, { ...base, id: "zwykla", turns: [], rev: 2 })).cancelled).toBe(true);
+    expect((await publishC(db, me, { ...base, id: "zwykla", turns: [], rev: 2 })).cancelled).toBe(true);
     expect(await liveGames(db, viewer.league.id)).toEqual([]);
 
     // Gra, która wisi bez żadnej serii, może anulować każdy z ligi (np. odłożony telefon liczącego).
-    await publishLiveGame(db, me, { ...base, id: "wisi", turns: [], rev: 1 });
+    await publishC(db, me, { ...base, id: "wisi", turns: [], rev: 1 });
     expect(await deleteLiveGame(db, viewer, "wisi")).toEqual({ cancelled: true });
     expect(await liveGames(db, me.league.id)).toEqual([]);
     // Telefon liczący dowiaduje się o tym przy następnej serii.
-    expect((await publishLiveGame(db, me, { ...base, id: "wisi", turns: [{ scored: 20 }], rev: 2 })).cancelled).toBe(true);
+    expect((await publishC(db, me, { ...base, id: "wisi", turns: [{ scored: 20 }], rev: 2 })).cancelled).toBe(true);
 
     // Rozpoczętą grę anuluje tylko telefon, który liczy punkty.
-    await publishLiveGame(db, me, { ...base, id: "trwa", turns: [{ scored: 20 }], rev: 1 });
+    await publishC(db, me, { ...base, id: "trwa", turns: [{ scored: 20 }], rev: 1 });
     await expect(deleteLiveGame(db, viewer, "trwa")).rejects.toThrow(/liczy punkty/);
     expect(await liveGames(db, me.league.id)).toHaveLength(1);
     expect(await deleteLiveGame(db, me, "trwa")).toEqual({ cancelled: true });
@@ -336,19 +335,19 @@ describe.skipIf(!url)("liga w bazie", () => {
     const solo = { target: 101, players: [ids.Ania] };
 
     // Nowa gra solo albo we dwóch: ani start (podgląd na żywo), ani zapis wyniku.
-    await expect(publishLiveGame(db, me, { ...duo, id: "duo1", turns: [], rev: 1 })).rejects.toThrow(/od 3 graczy/);
-    await expect(publishLiveGame(db, me, { ...solo, id: "solo1", turns: [], rev: 1 })).rejects.toThrow(/od 3 graczy/);
-    await expect(saveGame(db, me, { ...duo, id: "duo2", turns: [{ scored: 101 }] })).rejects.toThrow(/od 3 graczy/);
-    await expect(saveGame(db, me, { ...solo, id: "solo2", turns: [{ scored: 101 }] })).rejects.toThrow(/od 3 graczy/);
+    await expect(publishC(db, me, { ...duo, id: "duo1", turns: [], rev: 1 })).rejects.toThrow(/od 3 graczy/);
+    await expect(publishC(db, me, { ...solo, id: "solo1", turns: [], rev: 1 })).rejects.toThrow(/od 3 graczy/);
+    await expect(saveC(db, me, { ...duo, id: "duo2", turns: [{ scored: 101 }] })).rejects.toThrow(/od 3 graczy/);
+    await expect(saveC(db, me, { ...solo, id: "solo2", turns: [{ scored: 101 }] })).rejects.toThrow(/od 3 graczy/);
     expect(await liveGames(db, me.league.id)).toEqual([]);
 
     // Gra we dwóch, która trwała przed wprowadzeniem limitu, toczy się dalej i trafia do rankingu.
     await legacyLive(me.league.id, "stara");
-    await publishLiveGame(db, me, { ...duo, id: "stara", turns: [{ scored: 40 }], rev: 1 });
-    await saveGame(db, me, { ...duo, id: "stara", turns: [40, 101].map((s) => ({ scored: s })) });
+    await publishC(db, me, { ...duo, id: "stara", turns: [{ scored: 40 }], rev: 1 });
+    await saveC(db, me, { ...duo, id: "stara", turns: [40, 101].map((s) => ({ scored: s })) });
     // Poprawka już zapisanej gry (np. cofnięcie serii i ponowny zapis) też działa.
     await deleteLiveGame(db, me, "stara");
-    await saveGame(db, me, { ...duo, id: "stara", turns: [40, 101].map((s) => ({ scored: s })) });
+    await saveC(db, me, { ...duo, id: "stara", turns: [40, 101].map((s) => ({ scored: s })) });
     expect((await leagueGames(db, me.league.id)).find((g) => g.id === "stara")?.results).toHaveLength(2);
     // Inna liga nie „przejmie” starej gry po jej id.
     const obca = newDeviceToken();
@@ -356,7 +355,7 @@ describe.skipIf(!url)("liga w bazie", () => {
     const other = await requireMe(db, obca);
     const kto = await addMember(db, other, "Ktoś 2");
     await expect(
-      saveGame(db, other, { target: 101, players: [other.member.id, kto.id], id: "stara", turns: [{ scored: 101 }] }),
+      saveC(db, other, { target: 101, players: [other.member.id, kto.id], id: "stara", turns: [{ scored: 101 }] }),
     ).rejects.toThrow(/od 3 graczy/);
     await deleteGame(db, me, "stara");
   });
@@ -368,11 +367,11 @@ describe.skipIf(!url)("liga w bazie", () => {
     const me = await requireMe(db, ania);
     const ids = (await listMembers(db, me.league.id)).map((m) => m.id);
     await expect(
-      saveGame(db, other, { id: "x", target: 101, players: [ids[0]], turns: [{ scored: 101 }] }),
+      saveC(db, other, { id: "x", target: 101, players: [ids[0]], turns: [{ scored: 101 }] }),
     ).rejects.toThrow(/spoza ligi/);
     expect(await liveGame(db, other.league.id, "live1")).toBeNull();
     await expect(
-      publishLiveGame(db, other, { id: "y", target: 101, players: [ids[0]], turns: [], rev: 1 }),
+      publishC(db, other, { id: "y", target: 101, players: [ids[0]], turns: [], rev: 1 }),
     ).rejects.toThrow(/spoza ligi/);
   });
   it("usuwanie gracza i czyszczenie ligi (organizator)", async () => {
@@ -384,7 +383,7 @@ describe.skipIf(!url)("liga w bazie", () => {
     await addMember(db, me, "Gracz2");
     const ids = Object.fromEntries((await listMembers(db, me.league.id)).map((m) => [m.name, m.id]));
     const players = [ids.Org, ids.Gracz1, ids.Gracz2];
-    await saveGame(db, me, { id: "c1", target: 101, players, turns: [101, 50, 101].map((x) => ({ scored: x })) });
+    await saveC(db, me, { id: "c1", target: 101, players, turns: [101, 50, 101].map((x) => ({ scored: x })) });
 
     await expect(removeMember(db, await requireMe(db, t1), ids.Gracz2)).rejects.toThrow(/organizator/);
     await expect(removeMember(db, me, ids.Org)).rejects.toThrow(/siebie/);
@@ -426,7 +425,7 @@ describe.skipIf(!url)("liga w bazie", () => {
       { scored: 101 },
       { scored: 101 },
     ];
-    await saveGame(db, me, { id: "tarcza1", target: 101, players, turns });
+    await saveC(db, me, { id: "tarcza1", target: 101, players, turns });
     const ola = await memberStats(db, me.league.id, me.member.id);
     expect(ola.hits).toEqual({ T20: 1, D8: 1, "5": 1 });
     expect(ola.hitGames).toBe(1);
@@ -450,8 +449,8 @@ describe.skipIf(!url)("liga w bazie", () => {
     // Historia sprzed limitu 3 graczy: gry we dwóch dalej liczą się do osiągnięć.
     await legacyLive(me.league.id, "os1");
     await legacyLive(me.league.id, "os2");
-    await saveGame(db, me, { id: "os1", target: 101, players, turns: [60, 20, 41].map((x) => ({ scored: x })) });
-    await saveGame(db, me, { id: "os2", target: 101, players, turns: [101].map((x) => ({ scored: x })) });
+    await saveC(db, me, { id: "os1", target: 101, players, turns: [60, 20, 41].map((x) => ({ scored: x })) });
+    await saveC(db, me, { id: "os2", target: 101, players, turns: [101].map((x) => ({ scored: x })) });
     const { members: all, records } = await leagueAchievements(db, me.league.id);
     expect(records.personal[me.member.id].series).toMatchObject({ value: 101 });
     expect(records.league["fastest:101"]).toMatchObject({ memberId: me.member.id, value: 1 });
@@ -472,13 +471,13 @@ describe.skipIf(!url)("liga w bazie", () => {
     const players = [me.member.id, ola.id, kuba.id];
     // Ola kończy pierwsza, Szef drugi, Kuba trzeci.
     const turns = [10, 101, 20, 91].map((x) => ({ scored: x }));
-    await publishLiveGame(db, me, { id: "n1", target: 101, players, turns, rev: 1 });
-    await saveGame(db, me, { id: "n1", target: 101, players, turns });
+    await publishC(db, me, { id: "n1", target: 101, players, turns, rev: 1 });
+    await saveC(db, me, { id: "n1", target: 101, players, turns });
     // n2: Kuba nie zdążył rzucić, więc jest tylko w podglądzie na żywo.
     const n2 = { id: "n2", target: 101, players: [me.member.id, kuba.id], turns: [{ scored: 101 }] };
     await legacyLive(me.league.id, "n2"); // gra we dwóch sprzed limitu 3 graczy
-    await publishLiveGame(db, me, { ...n2, rev: 1 });
-    await saveGame(db, me, n2);
+    await publishC(db, me, { ...n2, rev: 1 });
+    await saveC(db, me, n2);
     // Stare zachowanie: twarde usunięcie kasuje wyniki.
     await db.query("delete from members where id = any($1)", [[ola.id, kuba.id]]);
     expect((await leagueRanking(db, me.league.id)).games).toBe(0); // tak zniknął ranking
@@ -505,7 +504,7 @@ describe.skipIf(!url)("liga w bazie", () => {
     const zenek = await addMember(db, me, "Zenek");
     const players = [me.member.id, ola.member.id, zenek.id];
     const turns = [101, 101].map((x) => ({ scored: x }));
-    await saveGame(db, me, { id: "nz1", target: 101, players, turns });
+    await saveC(db, me, { id: "nz1", target: 101, players, turns });
     await removeMember(db, me, zenek.id);
 
     // Gracz zmienia swoją nazwę; ranking i historia od razu pokazują nową.
@@ -530,7 +529,7 @@ describe.skipIf(!url)("liga w bazie", () => {
     expect(inactive.map((m) => [m.name, m.active])).toEqual([["Zenek", false]]);
     // Nieaktywny nie może wziąć udziału w nowej grze.
     await expect(
-      saveGame(db, me, { id: "nz2", target: 101, players: [me.member.id, zenek.id], turns }),
+      saveC(db, me, { id: "nz2", target: 101, players: [me.member.id, zenek.id], turns }),
     ).rejects.toThrow(/spoza ligi/);
   });
 
@@ -633,7 +632,7 @@ describe.skipIf(!url)("liga w bazie", () => {
     const ela = await addMember(db, me, "Ela");
     const players = [me.member.id, ola.id, ela.id];
     const play = (id: string, turns: number[]) =>
-      saveGame(db, me, { id, target: 101, players, turns: turns.map((s) => ({ scored: s })) });
+      saveC(db, me, { id, target: 101, players, turns: turns.map((s) => ({ scored: s })) });
     const move = (ids: string[], sql: string) => db.query(`update games set finished_at = ${sql} where id = any($1)`, [ids]);
     const startOfMonth = "date_trunc('month', now() at time zone 'Europe/Warsaw')";
 

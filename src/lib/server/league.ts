@@ -510,18 +510,109 @@ export const TOO_FEW_PLAYERS = `Gra ligowa jest od ${MIN_PLAYERS} graczy. Sam za
 
 /**
  * Nowa gra ligowa musi mieć co najmniej MIN_PLAYERS graczy. Gry, które serwer
- * już zna (trwające albo zapisane przed wprowadzeniem limitu), wolno dokończyć,
- * poprawić i zapisać – nie psujemy rozgrywek ani historii.
+ * już zna sprzed tej zasady (trwające bez potwierdzania albo zapisane), wolno
+ * dokończyć, poprawić i zapisać – nie psujemy rozgrywek ani historii.
  */
 async function requireEnoughPlayers(db: Db, me: Me, state: GameState) {
   if (enoughPlayers(state.players.length)) return;
   const { rowCount } = await db.query(
-    `select 1 from live_games where id = $1 and league_id = $2
+    `select 1 from live_games where id = $1 and league_id = $2 and lobby is null
      union all
      select 1 from games where id = $1 and league_id = $2`,
     [state.id, me.league.id],
   );
   if (!rowCount) throw new UserError(TOO_FEW_PLAYERS);
+}
+
+/**
+ * Potwierdzanie udziału. Kto zaczyna grę, wybiera graczy, a każdy z nich, kto ma
+ * telefon w lidze, musi na nim potwierdzić, że gra. Gracze bez telefonu (dodani
+ * przez organizatora) i sam zaczynający są potwierdzeni od razu. Dopiero gdy
+ * wszyscy potwierdzą, serwer przyjmuje serie i zapis wyniku.
+ */
+export interface Lobby {
+  /** Kto zebrał graczy (telefon liczący). */
+  by: string;
+  /** Gracze z telefonem – muszą potwierdzić. */
+  need: string[];
+  /** Gracze bez telefonu w chwili zapraszania – potwierdzeni z góry. */
+  free: string[];
+  ok: string[];
+  no: string[];
+}
+
+export const NOT_CONFIRMED = "Nie wszyscy gracze potwierdzili udział w tej grze.";
+/** Jak długo wisi zaproszenie, na które nikt nie odpowiada (potem gra znika). */
+const LOBBY_STALE = "30 minutes";
+
+async function lobbyFor(db: Db, me: Me, ids: string[]): Promise<Lobby> {
+  const others = ids.filter((id) => id !== me.member.id);
+  const { rows } = await db.query("select distinct member_id from devices where member_id = any($1::text[])", [others]);
+  const withPhone = new Set(rows.map((r) => r.member_id as string));
+  return {
+    by: me.member.id,
+    need: others.filter((id) => withPhone.has(id)),
+    free: others.filter((id) => !withPhone.has(id)),
+    ok: [],
+    no: [],
+  };
+}
+
+/** Gracze, którzy jeszcze nie potwierdzili (odmowa też się tu liczy). */
+export function unconfirmed(lobby: Lobby, ids: string[]): string[] {
+  return ids.filter((p) => p !== lobby.by && !lobby.ok.includes(p) && !lobby.free.includes(p));
+}
+
+/** Odpowiedź zaproszonego gracza: gram / nie gram. */
+export async function answerInvite(db: Db, me: Me, id: string, yes: boolean) {
+  if (typeof id !== "string" || !id || id.length > 64) throw new UserError("Nie ma takiej gry.", 404);
+  const key = yes ? "ok" : "no";
+  const { rowCount } = await db.query(
+    `update live_games set lobby = jsonb_set(lobby, '{${key}}', (lobby->'${key}') || to_jsonb($3::text)), updated_at = now()
+      where id = $1 and league_id = $2 and lobby is not null and not cancelled and not finished
+        and jsonb_array_length(coalesce(state->'turns', '[]')) = 0
+        and updated_at > now() - interval '${LOBBY_STALE}'
+        and lobby->'need' ? $3 and not (lobby->'ok' ? $3) and not (lobby->'no' ? $3)`,
+    [id, me.league.id, me.member.id],
+  );
+  if (rowCount) return;
+  // Ta sama odpowiedź drugi raz (np. dwa telefony gracza) – bez błędu.
+  const { rowCount: same } = await db.query(
+    `select 1 from live_games where id = $1 and league_id = $2 and not cancelled and lobby->'${key}' ? $3`,
+    [id, me.league.id, me.member.id],
+  );
+  if (!same) throw new UserError("To zaproszenie jest już nieaktualne.", 404);
+}
+
+/** Zaproszenie do gry ligowej, na które ten gracz jeszcze nie odpowiedział. */
+export interface GameInvite {
+  id: string;
+  target: number;
+  /** Kto zaprasza. */
+  by: string;
+  /** Gracze w kolejności rzucania. */
+  players: string[];
+}
+
+export async function myGameInvite(db: Db, me: Me): Promise<GameInvite | null> {
+  const { rows } = await db.query(
+    `select g.id, g.state, m.name as by_name from live_games g left join members m on m.id = g.lobby->>'by'
+      where g.league_id = $1 and g.lobby is not null and not g.cancelled and not g.finished
+        and jsonb_array_length(coalesce(g.state->'turns', '[]')) = 0
+        and g.updated_at > now() - interval '${LOBBY_STALE}'
+        and g.lobby->'need' ? $2 and not (g.lobby->'ok' ? $2) and not (g.lobby->'no' ? $2)
+      order by g.updated_at desc limit 1`,
+    [me.league.id, me.member.id],
+  );
+  const r = rows[0];
+  if (!r) return null;
+  const state = r.state as GameState;
+  return {
+    id: r.id,
+    target: state.settings.target,
+    by: r.by_name ?? "Ktoś",
+    players: state.players.map((p) => p.name),
+  };
 }
 
 /** Trwająca gra widoczna dla całej ligi (podgląd na żywo). */
@@ -531,6 +622,8 @@ export interface LiveGame {
   scorer: { id: string | null; name: string | null };
   finished: boolean;
   updatedAt: string;
+  /** Potwierdzanie udziału (null = gra sprzed tej zasady). */
+  lobby: Lobby | null;
 }
 
 /** Jak długo pokazujemy grę: trwającą (bez ruchu) i zakończoną. */
@@ -548,21 +641,60 @@ export async function publishLiveGame(db: Db, me: Me, input: GameInput & { rev?:
   // Anulowana gra już nie wraca – telefon liczący dostaje `cancelled` i czyści ją u siebie.
   if (await isCancelled(db, me.league.id, id)) return { updated: false, created: false, cancelled: true };
   const state = await replayGame(db, me, input);
-  await requireEnoughPlayers(db, me, state);
+  const ids = state.players.map((p) => p.id);
+  const { rows: cur } = await db.query("select lobby from live_games where id = $1 and league_id = $2", [id, me.league.id]);
+  const known = cur.length > 0;
+  const lobby = (cur[0]?.lobby ?? null) as Lobby | null;
+  // Nowy skład (gra bez serii): zaproszenia liczymy od nowa, potwierdzenia obecnych zostają.
+  let nextLobby: Lobby | null = null;
+  if (!known || lobby) {
+    if (state.turns.length === 0) {
+      if (lobby && lobby.by !== me.member.id) throw new UserError("Skład gry zmienia tylko osoba, która ją zaczęła.", 403);
+      if (!enoughPlayers(ids.length)) throw new UserError(TOO_FEW_PLAYERS);
+      nextLobby = await lobbyFor(db, me, ids);
+    } else if (!lobby || unconfirmed(lobby, ids).length > 0) {
+      throw new UserError(NOT_CONFIRMED, 409);
+    }
+  } else {
+    // Gra sprzed potwierdzania – dokańczamy jak dawniej.
+    await requireEnoughPlayers(db, me, state);
+  }
   const { rowCount, rows } = await db.query(
-    `insert into live_games (id, league_id, state, scorer_id, finished, rev)
-     values ($1, $2, $3, $4, $5, $6)
+    `insert into live_games (id, league_id, state, scorer_id, finished, rev, lobby)
+     values ($1, $2, $3, $4, $5, $6, $7)
      on conflict (id) do update
        set state = excluded.state, scorer_id = excluded.scorer_id, finished = excluded.finished,
-           rev = excluded.rev, updated_at = now()
+           rev = excluded.rev, updated_at = now(),
+           lobby = case when excluded.lobby is null then live_games.lobby
+             else jsonb_set(jsonb_set(excluded.lobby, '{ok}', coalesce(
+                    (select jsonb_agg(x) from jsonb_array_elements_text(live_games.lobby->'ok') x where excluded.lobby->'need' ? x),
+                    '[]'::jsonb)), '{no}', coalesce(live_games.lobby->'no', '[]'::jsonb)) end
      where live_games.league_id = excluded.league_id and live_games.rev < excluded.rev and not live_games.cancelled
      returning (xmax = 0) as inserted`,
-    [state.id, me.league.id, JSON.stringify(state), me.member.id, isGameOver(state), rev],
+    [state.id, me.league.id, JSON.stringify(state), me.member.id, isGameOver(state), rev, nextLobby && JSON.stringify(nextLobby)],
   );
   // Anulowanie mogło wejść między sprawdzeniem a zapisem.
   if (rowCount === 0 && (await isCancelled(db, me.league.id, id))) return { updated: false, created: false, cancelled: true };
   // `created` – pierwszy stan tej gry (start gry w rejestrze zdarzeń).
   return { updated: rowCount === 1, created: rows[0]?.inserted === true, cancelled: false };
+}
+
+/**
+ * Zapis wyniku tylko dla gry, którą gracze potwierdzili (albo gry sprzed tej zasady
+ * i ponownego zapisu już zapisanej gry, np. po poprawce).
+ */
+async function requireConfirmed(db: Db, me: Me, state: GameState) {
+  const { rows } = await db.query(
+    `select true as saved, null::jsonb as lobby, false as cancelled from games where id = $1 and league_id = $2
+     union all
+     select false, lobby, cancelled from live_games where id = $1 and league_id = $2`,
+    [state.id, me.league.id],
+  );
+  if (rows.some((r) => r.saved)) return;
+  const live = rows[0];
+  if (!live || live.cancelled) throw new UserError(NOT_CONFIRMED, 409);
+  if (live.lobby && unconfirmed(live.lobby as Lobby, state.players.map((p) => p.id)).length > 0)
+    throw new UserError(NOT_CONFIRMED, 409);
 }
 
 async function isCancelled(db: Db, leagueId: string, id: string) {
@@ -571,9 +703,11 @@ async function isCancelled(db: Db, leagueId: string, id: string) {
 }
 
 const LIVE_SELECT = `
-  select g.id, g.state, g.finished, g.updated_at, g.scorer_id, m.name as scorer_name
+  select g.id, g.state, g.finished, g.updated_at, g.scorer_id, g.lobby, m.name as scorer_name
     from live_games g left join members m on m.id = g.scorer_id
    where g.league_id = $1 and not g.cancelled
+     and not (g.lobby is not null and jsonb_array_length(coalesce(g.state->'turns', '[]')) = 0
+              and g.updated_at < now() - interval '${LOBBY_STALE}')
      and ((not g.finished and g.updated_at > now() - interval '${LIVE_STALE}')
        or (g.finished and g.updated_at > now() - interval '${FINISHED_VISIBLE}'))`;
 
@@ -584,6 +718,7 @@ function toLive(r: Record<string, unknown>): LiveGame {
     scorer: { id: (r.scorer_id as string) ?? null, name: (r.scorer_name as string) ?? null },
     finished: r.finished as boolean,
     updatedAt: new Date(r.updated_at as string).toISOString(),
+    lobby: (r.lobby as Lobby) ?? null,
   };
 }
 
@@ -632,6 +767,7 @@ export async function recentGamesOf(db: Db, memberId: string, limit = 5): Promis
 export async function saveGame(db: Db, me: Me, input: GameInput): Promise<{ created: boolean }> {
   const state = await replayGame(db, me, input);
   await requireEnoughPlayers(db, me, state);
+  await requireConfirmed(db, me, state);
   const id = state.id!;
   const target = state.settings.target;
   if (!isGameOver(state)) throw new UserError("Gra nie jest zakończona.");

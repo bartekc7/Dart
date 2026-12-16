@@ -8,6 +8,7 @@ import { currentPlayer, remainingFor, standings } from "@/lib/game/engine";
 import { useSeenFinished, useStoredGame } from "@/lib/game/storage";
 import { useLiveGames } from "@/components/duel/DuelProvider";
 import type { LiveGame } from "@/lib/server/league";
+import { isCollecting, lobbyStatus } from "@/lib/live/lobby";
 
 /** Baner „Trwa gra” / „Twoja kolej” / „Koniec gry” na ekranie startowym. */
 export function LiveBanners({ myId }: { myId: string }) {
@@ -66,6 +67,33 @@ function Banner({ game, myId }: { game: LiveGame; myId: string }) {
           <span className="block truncate text-sm text-muted">Wygrywa {winner}</span>
         </span>
         <span className="text-sm font-semibold text-muted">Wyniki ›</span>
+      </Link>
+    );
+  }
+
+  const ids = state.players.map((p) => p.id);
+  if (isCollecting(game.lobby, ids, state.turns.length)) {
+    const waiting = state.players.filter((p) => lobbyStatus(game.lobby, p.id) === "waiting");
+    const invited = waiting.some((p) => p.id === myId);
+    return (
+      <Link
+        href={href}
+        className={`flex items-center gap-3 rounded-2xl px-4 py-3 ${invited ? "bg-green text-white" : "bg-surface ring-1 ring-line active:bg-surface-2"}`}
+      >
+        <span className="text-2xl" aria-hidden>
+          {invited ? "✋" : "⏳"}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">{invited ? "Zaproszenie do gry" : `Zbieramy graczy do ${state.settings.target}`}</span>
+          <span className={`block truncate text-sm ${invited ? "opacity-90" : "text-muted"}`}>
+            {invited
+              ? `Gra do ${state.settings.target} – potwierdź udział`
+              : waiting.length
+                ? `Czekamy na: ${waiting.map((p) => p.name).join(", ")}`
+                : "Zaraz start"}
+          </span>
+        </span>
+        <span className={`text-sm font-semibold ${invited ? "opacity-90" : "text-muted"}`}>{invited ? "Odpowiedz ›" : "Podgląd ›"}</span>
       </Link>
     );
   }

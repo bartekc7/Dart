@@ -12,6 +12,8 @@ export const EVENT_TYPES = {
   game_start: { label: "Start gry", icon: "🎯" },
   game_end: { label: "Koniec gry", icon: "🏆" },
   game_cancel: { label: "Anulowanie gry", icon: "✕" },
+  game_join: { label: "Potwierdzenie udziału w grze", icon: "✋" },
+  game_decline: { label: "Odmowa udziału w grze", icon: "🙅" },
   training_start: { label: "Start treningu", icon: "🏋️" },
   training_end: { label: "Koniec treningu", icon: "✅" },
   duel_invite: { label: "Zaproszenie 1 na 1", icon: "✉️" },

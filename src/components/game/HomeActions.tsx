@@ -46,7 +46,7 @@ export function HomeActions() {
 
   return (
     <>
-      <ButtonLink href="/gra">Wróć do gry</ButtonLink>
+      <ButtonLink href="/gra">{game.waiting ? "Czekamy na graczy ›" : "Wróć do gry"}</ButtonLink>
       {confirmCancel ? (
         <div className="flex flex-col gap-2 rounded-2xl bg-surface-2 p-3 ring-1 ring-line">
           <p className="text-sm">

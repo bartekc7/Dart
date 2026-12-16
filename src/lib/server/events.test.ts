@@ -11,11 +11,10 @@ import {
   joinLeague,
   listMembers,
   newDeviceToken,
-  publishLiveGame,
   removeMember,
   requireMe,
-  saveGame,
 } from "./league";
+import { publishC, saveC } from "./testConfirm";
 import { saveTraining } from "./training";
 import { startTraining, addAim } from "../training";
 
@@ -127,17 +126,17 @@ describe.skipIf(!url)("rejestr zdarzeń i panel admina", () => {
     const me = await requireMe(db, ania);
     const ids = Object.fromEntries((await listMembers(db, me.league.id)).map((m) => [m.name, m.id]));
     const base = { target: 101, players: [ids.Ania, ids.Bartek, ids.Darek] };
-    expect((await publishLiveGame(db, me, { ...base, id: "g1", turns: [], rev: 1 })).created).toBe(true);
-    expect((await publishLiveGame(db, me, { ...base, id: "g1", turns: [{ scored: 40 }], rev: 2 })).created).toBe(false);
+    expect((await publishC(db, me, { ...base, id: "g1", turns: [], rev: 1 })).created).toBe(true);
+    expect((await publishC(db, me, { ...base, id: "g1", turns: [{ scored: 40 }], rev: 2 })).created).toBe(false);
     expect(await deleteLiveGame(db, me, "g1")).toEqual({ cancelled: true });
     expect(await deleteLiveGame(db, me, "g1")).toEqual({ cancelled: false });
 
-    await publishLiveGame(db, me, { ...base, id: "g2", turns: [{ scored: 101 }, { scored: 101 }], rev: 1 });
+    await publishC(db, me, { ...base, id: "g2", turns: [{ scored: 101 }, { scored: 101 }], rev: 1 });
     expect(await deleteLiveGame(db, me, "g2")).toEqual({ cancelled: false }); // zakończona – to nie anulowanie
 
     const game = { ...base, id: "g3", turns: [{ scored: 101 }, { scored: 101 }] };
-    expect(await saveGame(db, me, game)).toEqual({ created: true });
-    expect(await saveGame(db, me, game)).toEqual({ created: false }); // poprawka tej samej gry
+    expect(await saveC(db, me, game)).toEqual({ created: true });
+    expect(await saveC(db, me, game)).toEqual({ created: false }); // poprawka tej samej gry
 
     let t = startTraining("aim", "20");
     for (let i = 0; i < 30; i++) t = addAim(t, "S");

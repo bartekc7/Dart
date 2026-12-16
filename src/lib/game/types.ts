@@ -58,6 +58,11 @@ export interface GameState {
   endedEarly?: boolean;
   /** Pierwsza rzutka gry (ms od 1970). Czas gry liczymy od niej do ostatniej serii. */
   startedAt?: number;
+  /**
+   * Gra czeka, aż wybrani gracze potwierdzą udział na swoich telefonach
+   * (zaproszenia). Do tego czasu nie da się wpisywać punktów.
+   */
+  waiting?: boolean;
 }
 
 export interface Placement {
