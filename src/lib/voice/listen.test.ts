@@ -26,8 +26,14 @@ class Fake {
     this.running = true;
     this.starts++;
   }
-  stop() {}
-  abort() {}
+  stops = 0;
+  aborts = 0;
+  stop() {
+    this.stops++;
+  }
+  abort() {
+    this.aborts++;
+  }
   // pomocnicze
   began() {
     this.onstart?.();
@@ -73,24 +79,43 @@ describe("listen", () => {
     expect(Fake.made).toBe(1);
   });
 
-  it("iPhone: słucha odcinkami, póki przycisk trzymany, i skleja całość", async () => {
+  it("iPhone: nigdy nie przerywa rozpoznawania – wynik po ciszy (błąd iOS 321436)", async () => {
     const { listen } = await load(IPHONE);
     const done = vi.fn();
     const h = listen({ continuous: true, onDone: done, onError: vi.fn() });
     const r = Fake.last;
     expect(r.continuous).toBe(false);
     r.began();
-    r.say("dwa");
-    r.end(); // pauza w mówieniu – Safari kończy odcinek
-    vi.advanceTimersByTime(300);
-    expect(r.starts).toBe(2);
-    r.say("tripple osiem");
-    r.end();
-    vi.advanceTimersByTime(300);
-    r.say("double dziewiętnaście");
+    r.say("dwa tripple osiem double dziewiętnaście");
     h.stop();
-    r.end();
+    expect(r.stops).toBe(0);
+    r.end(); // Safari kończy samo po ciszy
     expect(done).toHaveBeenCalledWith(["dwa tripple osiem double dziewiętnaście"]);
+    // przerwanie tylko odłącza wynik, a nowe słuchanie czeka na naturalny koniec
+    const first = vi.fn();
+    const h2 = listen({ continuous: false, onDone: first, onError: vi.fn() });
+    r.began();
+    h2.abort();
+    const second = vi.fn();
+    listen({ continuous: false, onDone: second, onError: vi.fn() });
+    expect(r.aborts).toBe(0);
+    expect(r.starts).toBe(2);
+    r.end();
+    expect(r.starts).toBe(3);
+    r.began();
+    r.say("bull");
+    r.end();
+    expect(second).toHaveBeenCalledWith(["bull"]);
+    expect(first).not.toHaveBeenCalled();
+  });
+
+  it("iPhone: zapowiedź przed słuchaniem, start chwilę po niej", async () => {
+    const { listen } = await load(IPHONE);
+    listen({ continuous: true, prime: "Słucham.", onDone: vi.fn(), onError: vi.fn() });
+    expect(Fake.made).toBe(1);
+    expect(Fake.last.starts).toBe(0);
+    vi.advanceTimersByTime(450);
+    expect(Fake.last.starts).toBe(1);
   });
 
   it("Android: tryb ciągły bez odcinków", async () => {
@@ -101,7 +126,7 @@ describe("listen", () => {
   });
 
   it("puszczenie przed startem mikrofonu (np. okienko zgody) to nie „nic nie usłyszano”", async () => {
-    const { listen } = await load(IPHONE);
+    const { listen } = await load(ANDROID);
     const done = vi.fn();
     const error = vi.fn();
     const h = listen({ continuous: true, onDone: done, onError: error });
