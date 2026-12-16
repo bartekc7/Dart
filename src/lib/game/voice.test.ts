@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dartWords, firstMatch, numberWords, parseConfirm, parseDarts, parseScore, planScore, planSeries } from "./voice";
+import { dartWords, firstMatch, numberWords, parseConfirm, parseDarts, parseScore, planScore, planSeries, parseAim, parseClock, parseCheckoutResult } from "./voice";
 
 const fields = (text: string, max = 3) => parseDarts(text, max).map((r) => r.darts.map((d) => d.field).join(" "));
 
@@ -145,5 +145,28 @@ describe("planScore", () => {
     expect(planScore(68, 70)).toEqual({ left: 68, bust: true, finished: false });
     expect(planScore(68, 68)).toEqual({ left: 0, bust: false, finished: true });
     expect(planScore(68, 45)).toEqual({ left: 23, bust: false, finished: false });
+  });
+});
+
+describe("treningi", () => {
+  it("Celowanie: pola albo same mnożniki", () => {
+    expect(parseAim("potrójna, pudło, pojedyncza", "20")[0]).toEqual(["T", "0", "S"]);
+    expect(parseAim("T20 20 5", "20")[0]).toEqual(["T", "S", "0"]);
+    expect(parseAim("double dziewiętnaście, dziewiętnaście, triple", "19")[0]).toEqual(["D", "S", "T"]);
+    expect(parseAim("bull, dwadzieścia pięć, pudło", "25")[0]).toEqual(["D", "S", "0"]);
+    expect(parseAim("double", "25")[0]).toEqual(["D"]);
+  });
+  it("Dookoła tarczy: słowa i pola, cel przesuwa się po trafieniu", () => {
+    expect(parseClock("trafiona, pudło, trafiona", 5, 21)).toEqual([true, false, true]);
+    expect(parseClock("pięć, sześć, dwadzieścia", 5, 21)).toEqual([true, true, false]);
+    expect(parseClock("bull", 21, 21)).toEqual([true]);
+    expect(parseClock("piwo", 5, 21)).toEqual([]);
+  });
+  it("Kończenie: udało się / nie", () => {
+    expect(parseCheckoutResult("udało się")).toBe(true);
+    expect(parseCheckoutResult("nie udało się")).toBe(false);
+    expect(parseCheckoutResult("pudło")).toBe(false);
+    expect(parseCheckoutResult("tak")).toBe(true);
+    expect(parseCheckoutResult("hmm")).toBe(null);
   });
 });

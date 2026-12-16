@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-16-4",
+    date: "16 grudnia",
+    items: [
+      {
+        icon: "🎤",
+        title: "Głos także w 1 na 1 i treningach",
+        text: "Jeśli masz włączone wpisywanie głosem, przycisk „🎤 Przytrzymaj i mów” jest też w grach 1 na 1 (u tego, kto rzuca) i w treningach. W Celowaniu wystarczy „potrójna, pudło, pojedyncza”, w Dookoła tarczy „trafiona, pudło”, w Kończeniu „udało się” albo „nie”.",
+      },
+    ],
+  },
+  {
     id: "2026-12-16-3",
     date: "16 grudnia",
     items: [

@@ -9,6 +9,8 @@
  */
 
 import { DARTS_PER_TURN, dartName, isValidDart, MAX_SCORE_PER_TURN } from "./engine";
+import { aimHitFromKey, clockKeys } from "./board";
+import type { AimHit, AimTarget } from "../training";
 
 /** Odczytana rzutka: punkty i pole (T20, D8, 5, 25, D25 = bull, 0 = pudło). */
 export interface VoiceDart {
@@ -53,6 +55,7 @@ type Token =
   | { t: "bull" }
   | { t: "outer" }
   | { t: "miss" }
+  | { t: "single" } // „pojedyncze” – w grze nic nie zmienia, w Celowaniu = trafione pole celu
   | { t: "sep" };
 
 const UNITS: Record<string, number> = {
@@ -101,6 +104,7 @@ const MULT2 = new Set([
 const BULL = new Set(["bull", "bul", "bula", "bulla", "bulls", "bullseye", "byk", "byka", "srodek", "srodka", "bal"]);
 const OUTER = new Set(["cwiartka", "cwiartke", "zielone", "zielony", "zielona"]);
 const MISS = new Set(["pudlo", "pudla", "pudel", "zero", "nic", "miss", "mis", "aut", "obok", "poza", "out"]);
+const SINGLE = new Set(["pojedyncze", "pojedyncza", "pojedynczy", "pojedynczo", "pojedynczej", "single", "singiel", "singla", "singel"]);
 const SEPS = new Set([",", "i", "potem", "nastepna", "nastepnie", "dalej", "oraz"]);
 
 function wordAtom(w: string): Atom | null {
@@ -163,6 +167,7 @@ export function tokenize(text: string): Token[] {
     else if (BULL.has(w)) tokens.push({ t: "bull" });
     else if (OUTER.has(w)) tokens.push({ t: "outer" });
     else if (MISS.has(w)) tokens.push({ t: "miss" });
+    else if (SINGLE.has(w)) tokens.push({ t: "single" });
     else {
       const a = wordAtom(w);
       // Nieznane słowa („pojedyncze”, „razem”, „yyy”) pomijamy.
@@ -237,7 +242,7 @@ function dartsFromPieces(pieces: Piece[], maxDarts: number): VoiceDarts[] {
       return;
     }
     const p = pieces[i];
-    if (p.t === "sep") return walk(i + 1, acc, splits, mult);
+    if (p.t === "sep" || p.t === "single") return walk(i + 1, acc, splits, mult);
     if (p.t === "mult") {
       if (mult !== null) return; // „potrójne podwójne” – bez sensu
       return walk(i + 1, acc, splits, p.m);
@@ -270,8 +275,12 @@ const key = (d: VoiceDarts) => d.darts.map((x) => x.field).join(" ");
  * ile zostało w serii (`maxDarts`), potem najmniej rozdzielonych liczb.
  */
 export function parseDarts(text: string, maxDarts: number = DARTS_PER_TURN): VoiceDarts[] {
+  return dartsFromTokens(tokenize(text), maxDarts);
+}
+
+function dartsFromTokens(tokens: Token[], maxDarts: number): VoiceDarts[] {
   const seen = new Map<string, VoiceDarts>();
-  for (const pieces of pieceVariants(tokenize(text))) {
+  for (const pieces of pieceVariants(tokens)) {
     for (const r of dartsFromPieces(pieces, maxDarts)) {
       const k = key(r);
       const prev = seen.get(k);
@@ -427,4 +436,65 @@ export function planSeries(remaining: number, pending: number[], darts: VoiceDar
 export function planScore(remaining: number, score: number): { left: number; bust: boolean; finished: boolean } {
   const bust = score > remaining;
   return { left: bust ? remaining : remaining - score, bust, finished: score === remaining };
+}
+
+/* ---------- treningi ---------- */
+
+/**
+ * Celowanie: rzutki serii jako trafienia celu (S/D/T/pudło). Oprócz pól
+ * („T20, 20, pudło”) wystarczy sam mnożnik: „potrójna, pudło, pojedyncza”
+ * (cel jest znany). Inne pole niż cel = pudło. Od najbardziej prawdopodobnych.
+ */
+export function parseAim(text: string, target: AimTarget, maxDarts: number = DARTS_PER_TURN): AimHit[][] {
+  const t = Number(target);
+  const tokens: Token[] = [];
+  const raw = tokenize(text);
+  raw.forEach((tok, i) => {
+    const next = raw[i + 1];
+    if (tok.t === "single") {
+      if (next?.t !== "num") tokens.push({ t: "num", atoms: [[{ value: t, kind: "whole" }]] });
+      return;
+    }
+    tokens.push(tok);
+    if (tok.t === "mult" && next?.t !== "num") tokens.push({ t: "num", atoms: [[{ value: t, kind: "whole" }]] });
+  });
+  const out: AimHit[][] = [];
+  for (const r of dartsFromTokens(tokens, maxDarts)) {
+    const hits = r.darts.map((d) => aimHitFromKey(target, d.field));
+    if (!out.some((o) => o.join() === hits.join())) out.push(hits);
+  }
+  return out;
+}
+
+const HIT_WORDS = new Set(["trafiona", "trafione", "trafiony", "trafilem", "trafil", "trafila", "jest", "tak", "hit", "siedzi", "weszla", "dobra"]);
+const MISS_WORDS = new Set(["pudlo", "pudla", "pudel", "nie", "obok", "miss", "mis", "zero", "nic", "aut", "zla"]);
+
+/**
+ * Dookoła tarczy: kolejne rzutki jako trafione/pudło – słowami („trafiona,
+ * pudło, pudło”) albo polami („pięć, siedemnaście”), liczone od pola `field`
+ * (po trafieniu cel przesuwa się dalej). Pusta lista = nie zrozumiano.
+ */
+export function parseClock(text: string, field: number, last: number, maxDarts: number = DARTS_PER_TURN): boolean[] {
+  const words = normalize(text).split(" ").filter((w) => w && w !== ",");
+  const said = words.filter((w) => HIT_WORDS.has(w) || MISS_WORDS.has(w)).map((w) => HIT_WORDS.has(w));
+  if (said.length && said.length <= maxDarts && said.length === words.filter((w) => !["i", "a", "no", "potem"].includes(w)).length) return said;
+  const r = parseDarts(text, maxDarts)[0];
+  if (!r) return said.length && said.length <= maxDarts ? said : [];
+  const out: boolean[] = [];
+  let f = field;
+  for (const d of r.darts) {
+    const hit = clockKeys(f, last).includes(d.field);
+    out.push(hit);
+    if (hit) f++;
+  }
+  return out;
+}
+
+/** Kończenie: „udało się / tak” → true, „nie / pudło / nie udało się” → false, inaczej null. */
+export function parseCheckoutResult(text: string): boolean | null {
+  const words = normalize(text).split(" ");
+  if (words.some((w) => w === "nie" || w === "pudlo" || w === "nieudane" || w === "nieudany" || w === "porazka")) return false;
+  if (words.some((w) => ["udalo", "udane", "udany", "tak", "jest", "trafione", "trafiona", "zrobione", "skonczone", "skonczylem", "koniec", "dobrze", "zaliczone"].includes(w)))
+    return true;
+  return null;
 }
