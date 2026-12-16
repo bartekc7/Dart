@@ -1,0 +1,156 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+/* Udawany rozpoznawacz mowy: test sam decyduje, kiedy przychodzą zdarzenia. */
+class Fake {
+  static made = 0;
+  static last: Fake;
+  lang = "";
+  continuous = false;
+  interimResults = false;
+  maxAlternatives = 1;
+  running = false;
+  starts = 0;
+  onresult: ((e: unknown) => void) | null = null;
+  onerror: ((e: { error: string }) => void) | null = null;
+  onend: (() => void) | null = null;
+  onstart: (() => void) | null = null;
+  onaudiostart: (() => void) | null = null;
+  onspeechstart: (() => void) | null = null;
+  onspeechend: (() => void) | null = null;
+  constructor() {
+    Fake.made++;
+    Fake.last = this;
+  }
+  start() {
+    if (this.running) throw new Error("InvalidStateError: already started");
+    this.running = true;
+    this.starts++;
+  }
+  stop() {}
+  abort() {}
+  // pomocnicze
+  began() {
+    this.onstart?.();
+  }
+  say(text: string) {
+    const res = Object.assign([{ transcript: text }], { isFinal: true });
+    this.onresult?.({ resultIndex: 0, results: [res] });
+  }
+  end() {
+    this.running = false;
+    this.onend?.();
+  }
+}
+
+async function load(ua: string) {
+  vi.resetModules();
+  Fake.made = 0;
+  vi.stubGlobal("window", { webkitSpeechRecognition: Fake });
+  vi.stubGlobal("navigator", { userAgent: ua, platform: "iPhone", maxTouchPoints: 5 });
+  return import("./listen");
+}
+const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
+const ANDROID = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36";
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("listen", () => {
+  it("używa jednego rozpoznawacza przy kolejnych próbach (Safari nie pyta za każdym razem)", async () => {
+    const { listen } = await load(IPHONE);
+    for (const word of ["osiem", "dwa", "bull"]) {
+      const done = vi.fn();
+      const h = listen({ continuous: true, onDone: done, onError: vi.fn() });
+      Fake.last.began();
+      Fake.last.say(word);
+      h.stop();
+      Fake.last.end();
+      expect(done).toHaveBeenCalledWith([word]);
+    }
+    expect(Fake.made).toBe(1);
+  });
+
+  it("iPhone: słucha odcinkami, póki przycisk trzymany, i skleja całość", async () => {
+    const { listen } = await load(IPHONE);
+    const done = vi.fn();
+    const h = listen({ continuous: true, onDone: done, onError: vi.fn() });
+    const r = Fake.last;
+    expect(r.continuous).toBe(false);
+    r.began();
+    r.say("dwa");
+    r.end(); // pauza w mówieniu – Safari kończy odcinek
+    vi.advanceTimersByTime(300);
+    expect(r.starts).toBe(2);
+    r.say("tripple osiem");
+    r.end();
+    vi.advanceTimersByTime(300);
+    r.say("double dziewiętnaście");
+    h.stop();
+    r.end();
+    expect(done).toHaveBeenCalledWith(["dwa tripple osiem double dziewiętnaście"]);
+  });
+
+  it("Android: tryb ciągły bez odcinków", async () => {
+    const { listen } = await load(ANDROID);
+    const h = listen({ continuous: true, onDone: vi.fn(), onError: vi.fn() });
+    expect(Fake.last.continuous).toBe(true);
+    h.abort();
+  });
+
+  it("puszczenie przed startem mikrofonu (np. okienko zgody) to nie „nic nie usłyszano”", async () => {
+    const { listen } = await load(IPHONE);
+    const done = vi.fn();
+    const error = vi.fn();
+    const h = listen({ continuous: true, onDone: done, onError: error });
+    h.stop();
+    expect(error).toHaveBeenCalledWith("early");
+    expect(done).not.toHaveBeenCalled();
+  });
+
+  it("nowe słuchanie w trakcie starego czeka na koniec i nie dostaje jego wyniku", async () => {
+    const { listen } = await load(ANDROID);
+    const first = vi.fn();
+    listen({ continuous: true, onDone: first, onError: vi.fn() });
+    Fake.last.began();
+    const second = vi.fn();
+    const h = listen({ continuous: false, onDone: second, onError: vi.fn() });
+    expect(Fake.last.starts).toBe(1);
+    Fake.last.end(); // koniec przerwanego słuchania
+    expect(second).not.toHaveBeenCalled();
+    expect(Fake.last.starts).toBe(2);
+    Fake.last.began();
+    Fake.last.say("tak");
+    Fake.last.end();
+    expect(second).toHaveBeenCalledWith(["tak"]);
+    expect(first).not.toHaveBeenCalled();
+    h.abort();
+  });
+
+  it("brak zgody zgłasza „denied”", async () => {
+    const { listen } = await load(IPHONE);
+    const error = vi.fn();
+    listen({ continuous: true, onDone: vi.fn(), onError: error });
+    Fake.last.onerror?.({ error: "not-allowed" });
+    expect(error).toHaveBeenCalledWith("denied", "not-allowed");
+  });
+
+  it("warmUpMic prosi o mikrofon i od razu przestaje słuchać", async () => {
+    const { warmUpMic, listen } = await load(IPHONE);
+    const p = warmUpMic();
+    Fake.last.began();
+    await expect(p).resolves.toBe("ok");
+    Fake.last.end();
+    // potem zwykłe słuchanie działa na tym samym rozpoznawaczu
+    const done = vi.fn();
+    const h = listen({ continuous: true, onDone: done, onError: vi.fn() });
+    Fake.last.began();
+    Fake.last.say("bull");
+    h.stop();
+    Fake.last.end();
+    expect(done).toHaveBeenCalledWith(["bull"]);
+    expect(Fake.made).toBe(1);
+  });
+});

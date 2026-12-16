@@ -1,24 +1,71 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { useVoiceConfirm, useVoiceInput } from "@/lib/game/storage";
-import { useSpeechSupported } from "@/lib/voice/listen";
+import { useSpeechSupported, warmUpMic } from "@/lib/voice/listen";
+
+type Mic = "idle" | "asking" | "ok" | "denied" | "other";
 
 /** Wpisywanie wyników głosem na tym telefonie (domyślnie wyłączone) i potwierdzanie słowem „tak”. */
 export function VoiceInputPicker() {
   const [on, setOn] = useVoiceInput();
   const [ask, setAsk] = useVoiceConfirm();
   const supported = useSpeechSupported();
+  const [mic, setMic] = useState<Mic>("idle");
+
+  /** Od razu prosimy o mikrofon – okienko zgody wyskoczy teraz, a nie w grze. */
+  function askMic() {
+    if (!supported) return;
+    setMic("asking");
+    warmUpMic().then((r) => setMic(r === "ok" ? "ok" : r === "denied" ? "denied" : "other"));
+  }
 
   return (
     <section aria-labelledby="voice-input-title">
       <h2 id="voice-input-title" className="mb-2 text-sm font-semibold uppercase tracking-wider text-muted">
         Wpisywanie głosem
       </h2>
-      <Switch on={on} onChange={setOn} label="🎤 Podawaj wyniki głosem" />
+      <Switch
+        on={on}
+        onChange={(v) => {
+          setOn(v);
+          if (v) askMic();
+          else setMic("idle");
+        }}
+        label="🎤 Podawaj wyniki głosem"
+      />
       {on && (
         <div className="mt-2">
           <Switch on={ask} onChange={setAsk} label="Potwierdzaj też słowem „tak”" />
+        </div>
+      )}
+      {on && supported && (
+        <div className="mt-2 rounded-2xl bg-surface px-4 py-3 text-sm ring-1 ring-line" aria-live="polite">
+          <p className="text-base font-semibold">
+            {mic === "asking"
+              ? "🟡 Pozwól na mikrofon w okienku…"
+              : mic === "ok"
+                ? "✅ Mikrofon gotowy"
+                : mic === "denied"
+                  ? "⛔ Mikrofon zablokowany"
+                  : mic === "other"
+                    ? "⚠️ Mikrofon nie ruszył"
+                    : "🎤 Mikrofon"}
+          </p>
+          <p className="mt-1 text-muted">
+            iPhone, żeby Safari więcej nie pytało: dotknij „aA” przy adresie › Ustawienia witryny › Mikrofon › Pozwól. Aplikacja z
+            ekranu początkowego i tak zapyta raz po każdym uruchomieniu (tak działa iOS). Android: Chrome pamięta zgodę sam.
+          </p>
+          {mic !== "asking" && mic !== "ok" && (
+            <button
+              type="button"
+              onClick={askMic}
+              className="mt-2 min-h-12 w-full rounded-2xl bg-green font-semibold text-white active:scale-95"
+            >
+              🎤 Zezwól na mikrofon teraz
+            </button>
+          )}
         </div>
       )}
       <p className="mt-2 text-sm text-muted">
