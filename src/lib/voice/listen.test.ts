@@ -136,4 +136,21 @@ describe("listen", () => {
     Fake.last.onerror?.({ error: "not-allowed" });
     expect(error).toHaveBeenCalledWith("denied", "not-allowed");
   });
+
+  it("warmUpMic prosi o mikrofon i od razu przestaje słuchać", async () => {
+    const { warmUpMic, listen } = await load(IPHONE);
+    const p = warmUpMic();
+    Fake.last.began();
+    await expect(p).resolves.toBe("ok");
+    Fake.last.end();
+    // potem zwykłe słuchanie działa na tym samym rozpoznawaczu
+    const done = vi.fn();
+    const h = listen({ continuous: true, onDone: done, onError: vi.fn() });
+    Fake.last.began();
+    Fake.last.say("bull");
+    h.stop();
+    Fake.last.end();
+    expect(done).toHaveBeenCalledWith(["bull"]);
+    expect(Fake.made).toBe(1);
+  });
 });

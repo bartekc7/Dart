@@ -356,3 +356,35 @@ export async function micPermission(): Promise<string> {
     return "nieznany";
   }
 }
+
+/**
+ * Prośba o mikrofon „na zapas” (np. przy włączaniu głosu w Opcjach): uruchamia
+ * rozpoznawanie i przerywa je, gdy tylko mikrofon ruszy. Okienko zgody
+ * wyskakuje wtedy w spokojnym momencie, a nie w trakcie przytrzymania.
+ * Wywołuj z dotknięcia (Safari wymaga gestu).
+ */
+export function warmUpMic(): Promise<"ok" | ListenError> {
+  return new Promise((resolve) => {
+    let done = false;
+    const end = (v: "ok" | ListenError) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(v);
+    };
+    const h = listen({
+      continuous: false,
+      onReady: () => {
+        h.abort();
+        end("ok");
+      },
+      onDone: () => end("ok"),
+      onError: (e) => end(e),
+    });
+    // Okienko zgody czeka na człowieka – dajemy mu czas.
+    const timer = setTimeout(() => {
+      h.abort();
+      end("other");
+    }, 30000);
+  });
+}
