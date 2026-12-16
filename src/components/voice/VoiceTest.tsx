@@ -3,14 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { fieldLabel } from "@/lib/game/engine";
 import { firstMatch, parseConfirm, parseDarts, parseScore } from "@/lib/game/voice";
-import { listen, micPermission, onVoiceEvent, useSpeechSupported, type ListenHandle, type VoiceEvent } from "@/lib/voice/listen";
+import { listen, micPermission, onVoiceEvent, useSpeechSupported, useTapMode, type ListenHandle, type VoiceEvent } from "@/lib/voice/listen";
 import { say } from "@/lib/speech";
 
 type Entry = { at: string; mode: string; alts: string[]; result: string; error?: string };
 type Status = "idle" | "starting" | "listening" | "processing";
 
 const STATUS: Record<Status, string> = {
-  idle: "⚪ Gotowy – przytrzymaj przycisk",
+  idle: "⚪ Gotowy",
   starting: "🟡 Włączam mikrofon…",
   listening: "🔴 Słucham…",
   processing: "🔵 Rozpoznaję…",
@@ -39,6 +39,9 @@ const time = (t: number) => new Date(t).toLocaleTimeString("pl-PL") + "." + Stri
  */
 export function VoiceTest() {
   const supported = useSpeechSupported();
+  const tap = useTapMode(); // iPhone: dotknij i mów, bez przerywania
+  const [prime, setPrime] = useState(true); // zapowiedź „Słucham” przed słuchaniem
+  const tries = useRef(0);
   const [mode, setMode] = useState<"darts" | "sum" | "yes">("darts");
   const [live, setLive] = useState<string | null>(null);
   const [log, setLog] = useState<Entry[]>([]);
@@ -63,7 +66,8 @@ export function VoiceTest() {
   }, []);
 
   function add(e: Omit<Entry, "at">) {
-    setLog((l) => [{ at: new Date().toLocaleTimeString("pl-PL"), ...e }, ...l].slice(0, 30));
+    tries.current += 1;
+    setLog((l) => [{ at: `#${tries.current} · ${new Date().toLocaleTimeString("pl-PL")}`, ...e }, ...l].slice(0, 30));
   }
 
   function understand(alts: string[]): string {
@@ -88,6 +92,7 @@ export function VoiceTest() {
     setStatus("starting");
     h.current = listen({
       continuous: hold,
+      prime: prime ? "Słucham." : undefined,
       onReady: () => setStatus((st) => (st === "starting" ? "listening" : st)),
       onInterim: (t) => setLive(t),
       onDone: (alts) => {
@@ -138,6 +143,7 @@ export function VoiceTest() {
       `Przeglądarka: ${navigator.userAgent}`,
       `Aplikacja z ekranu głównego: ${standalone ? "tak" : "nie"}`,
       `Mikrofon: ${PERMISSION[perm] ?? perm}`,
+      `Tryb: ${tap ? `iPhone – dotknij i mów${prime ? ", z zapowiedzią" : ", bez zapowiedzi"}` : "przytrzymaj i mów"}`,
       ...log.map((e) => `[${e.at}] ${e.mode}: ${e.alts.map((a) => `„${a}”`).join(" / ") || "–"} → ${e.result}${e.error ? ` [${e.error}]` : ""}`),
       "Zdarzenia mikrofonu:",
       ...events.map((e) => `${time(e.at)} ${e.name}${e.detail ? ` ${e.detail}` : ""}`),
@@ -194,34 +200,66 @@ export function VoiceTest() {
       <div aria-live="polite" className="rounded-2xl bg-surface px-3 py-2 text-sm ring-1 ring-line">
         <p className="text-base font-semibold">{STATUS[status]}</p>
         <p className="text-muted">Mikrofon: {PERMISSION[perm] ?? perm}</p>
+        <p className="text-muted">
+          Tryb: {tap ? "iPhone – dotknij, poczekaj na „Słucham”, powiedz całość (koniec po ciszy)" : "przytrzymaj i mów"}
+        </p>
         {lastError && <p className="text-red">Ostatni błąd: {lastError}</p>}
       </div>
 
-      <button
-        type="button"
-        onPointerDown={(e) => {
-          e.preventDefault();
-          try {
-            e.currentTarget.setPointerCapture(e.pointerId);
-          } catch {}
-          start(true);
-        }}
-        onPointerUp={release}
-        onPointerCancel={release}
-        onContextMenu={(e) => e.preventDefault()}
-        className={`flex min-h-20 touch-none select-none flex-col items-center justify-center rounded-2xl px-3 text-white [-webkit-touch-callout:none] ${
-          live !== null ? "bg-red ring-4 ring-red/40" : "bg-green active:scale-95"
-        }`}
-      >
-        <span className="text-xl font-bold">
-          {status === "starting" ? "🎤 Włączam mikrofon…" : live !== null ? "🎤 Słucham… puść, gdy skończysz" : "🎤 Przytrzymaj i mów"}
-        </span>
-        <span className="max-w-full truncate text-sm opacity-90">{live || " "}</span>
-      </button>
-      <div className="grid grid-cols-2 gap-2">
-        <button type="button" onClick={() => start(false)} className="min-h-12 rounded-2xl bg-surface font-semibold ring-1 ring-line active:bg-surface-2">
-          Dotknij i mów
+      {tap ? (
+        <button
+          type="button"
+          onClick={() => {
+            if (status === "idle") start(false);
+          }}
+          className={`flex min-h-20 select-none flex-col items-center justify-center rounded-2xl px-3 text-white ${
+            status !== "idle" ? "bg-red ring-4 ring-red/40" : "bg-green active:scale-95"
+          }`}
+        >
+          <span className="text-xl font-bold">
+            {status === "starting" ? "🎤 Chwila…" : status !== "idle" ? "🎤 Słucham… mów" : "🎤 Dotknij i mów"}
+          </span>
+          <span className="max-w-full truncate text-sm opacity-90">{live || " "}</span>
         </button>
+      ) : (
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {}
+            start(true);
+          }}
+          onPointerUp={release}
+          onPointerCancel={release}
+          onContextMenu={(e) => e.preventDefault()}
+          className={`flex min-h-20 touch-none select-none flex-col items-center justify-center rounded-2xl px-3 text-white [-webkit-touch-callout:none] ${
+            live !== null ? "bg-red ring-4 ring-red/40" : "bg-green active:scale-95"
+          }`}
+        >
+          <span className="text-xl font-bold">
+            {status === "starting" ? "🎤 Włączam mikrofon…" : live !== null ? "🎤 Słucham… puść, gdy skończysz" : "🎤 Przytrzymaj i mów"}
+          </span>
+          <span className="max-w-full truncate text-sm opacity-90">{live || " "}</span>
+        </button>
+      )}
+      <div className="grid grid-cols-2 gap-2">
+        {tap ? (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={prime}
+            onClick={() => setPrime(!prime)}
+            className={`min-h-12 rounded-2xl font-semibold ring-1 ${prime ? "bg-surface-2 ring-2 ring-cream" : "bg-surface ring-line"}`}
+          >
+            {prime ? "✓ Zapowiedź „Słucham”" : "Bez zapowiedzi"}
+          </button>
+        ) : (
+          <button type="button" onClick={() => start(false)} className="min-h-12 rounded-2xl bg-surface font-semibold ring-1 ring-line active:bg-surface-2">
+            Dotknij i mów
+          </button>
+        )}
         <button type="button" onClick={askTest} className="min-h-12 rounded-2xl bg-surface font-semibold ring-1 ring-line active:bg-surface-2">
           🔊 Pytanie „Zapisać?”
         </button>

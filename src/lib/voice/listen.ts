@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { say } from "../speech";
 
 /*
  * Mikrofon: rozpoznawanie mowy w przeglądarce (Web Speech API, po polsku).
@@ -9,9 +10,8 @@ import { useSyncExternalStore } from "react";
  *
  * Jeden rozpoznawacz na całą wizytę: Safari pyta o mikrofon przy każdym NOWYM
  * obiekcie rozpoznawania, więc tworzymy go raz i używamy przy każdym
- * przytrzymaniu. Na iPhonie tryb „continuous” bywa zawodny (pierwsza próba
- * działa, kolejne nic nie słyszą) – tam słuchamy krótkimi odcinkami i
- * uruchamiamy rozpoznawanie od nowa, dopóki przycisk jest wciśnięty.
+ * przytrzymaniu. Na iPhonie dodatkowo nie wolno przerywać rozpoznawania –
+ * patrz niżej („tryb dotknij i mów”).
  */
 
 /* Minimalne typy – nie każda wersja TypeScriptu zna SpeechRecognition. */
@@ -91,17 +91,24 @@ function emit(name: string, detail?: string) {
 
 /* ---------- jeden rozpoznawacz na wizytę ---------- */
 
+/*
+ * iPhone/iPad (iOS 26.6+, WebKit bug 321436): jeśli sesję rozpoznawania
+ * przerwie się stop() albo abort(), każda kolejna jest „głucha” (mikrofon
+ * świeci, ale wyników brak) aż do zamknięcia Safari. Działa za to: krótka
+ * zapowiedź głosowa, start ~0,4 s po jej końcu, continuous=false i sesja
+ * kończona wyłącznie przez samo Safari (po ciszy). Dlatego na WebKit
+ * („tryb dotknij i mów”) NIGDY nie przerywamy rozpoznawania – „przerwanie”
+ * tylko odłącza wynik, a nowe słuchanie czeka na naturalny koniec poprzedniego.
+ */
+
 type Session = {
-  hold: boolean; // przytrzymaj i mów – słucha aż do stop()
-  loop: boolean; // WebKit: odcinki uruchamiane od nowa, póki trzymany
+  hold: boolean; // przytrzymaj i mów – słucha aż do stop() (nie na WebKit)
   ready: boolean; // mikrofon faktycznie ruszył (po zgodzie)
   stopped: boolean;
   settled: boolean;
   finals: string[][];
-  base: number; // przesunięcie wyników bieżącego odcinka
   interim: string;
   fallback?: ReturnType<typeof setTimeout>;
-  restart?: ReturnType<typeof setTimeout>;
   onInterim?: (text: string) => void;
   onReady?: () => void;
   onDone: (alternatives: string[]) => void;
@@ -114,6 +121,15 @@ let current: Session | null = null; // najnowsze słuchanie
 let owner: Session | null = null; // słuchanie, które uruchomiło bieżący start()
 let queued: (() => void) | null = null;
 let queueTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Na tym telefonie nie wolno przerywać rozpoznawania (iPhone/iPad, Safari). */
+export function tapMode(): boolean {
+  return isWebKit();
+}
+/** tapMode() jako hook – na serwerze false. */
+export function useTapMode(): boolean {
+  return useSyncExternalStore(noop, tapMode, () => false);
+}
 
 function recognizer(): Recognition | null {
   if (rec) return rec;
@@ -142,7 +158,7 @@ function recognizer(): Recognition | null {
       if (res.isFinal) {
         const alts: string[] = [];
         for (let j = 0; j < res.length; j++) alts.push(res[j].transcript);
-        if (s) s.finals[s.base + i] = alts;
+        if (s) s.finals[i] = alts;
         last = alts[0] ?? "";
       } else live += res[0]?.transcript ?? "";
     }
@@ -160,23 +176,14 @@ function recognizer(): Recognition | null {
     if (e.error === "not-allowed" || e.error === "service-not-allowed") fail(s, "denied", e.error);
     else if (e.error === "network") fail(s, "network", e.error);
     else if (e.error === "audio-capture") fail(s, "other", e.error);
-    // Inne (np. „language-not-supported” w środku odcinka) – onend zakończy tym, co jest.
+    // Inne – onend zakończy tym, co jest.
   };
   r.onend = () => {
     emit("end");
     running = false;
     const s = owner;
     owner = null;
-    if (s && !s.settled) {
-      if (s.loop && !s.stopped && s.ready) {
-        // iPhone: kolejny odcinek, póki przycisk wciśnięty.
-        s.base = s.finals.length;
-        s.restart = setTimeout(() => {
-          if (current === s && !s.settled && !s.stopped) begin(s);
-          else if (current === s) finish(s);
-        }, 250);
-      } else finish(s);
-    }
+    if (s && !s.settled) finish(s);
     runQueued();
   };
   rec = r;
@@ -200,15 +207,14 @@ function runQueued() {
 function settle(s: Session) {
   s.settled = true;
   clearTimeout(s.fallback);
-  clearTimeout(s.restart);
 }
 
 function finish(s: Session) {
   if (s.settled) return;
   settle(s);
   const alts: string[] = [];
-  if (s.finals.length) {
-    const parts = s.finals.filter(Boolean);
+  const parts = s.finals.filter(Boolean);
+  if (parts.length) {
     const most = Math.max(...parts.map((f) => f.length));
     for (let j = 0; j < most; j++) alts.push(parts.map((f) => f[j] ?? f[0]).join(" ").replace(/\s+/g, " ").trim());
   }
@@ -226,51 +232,63 @@ function fail(s: Session, e: ListenError, detail?: string) {
 function begin(s: Session) {
   const r = recognizer();
   if (!r) return fail(s, "unsupported");
-  r.continuous = s.hold && !s.loop;
+  if (s.settled) return;
+  if (running) return afterCurrent(s);
+  r.continuous = s.hold && !tapMode();
   try {
     r.start();
     running = true;
     owner = s;
-    emit("start()", s.loop ? "odcinek" : s.hold ? "ciągłe" : "do ciszy");
+    emit("start()", r.continuous ? "ciągłe" : "do ciszy");
   } catch (err) {
-    // „already started” – poprzednie słuchanie jeszcze się kończy: przerwij i spróbuj po onend.
+    // „already started” – poprzednie słuchanie jeszcze trwa.
     emit("start() odrzucone", String(err));
-    try {
-      r.abort();
-    } catch {}
-    later(() => {
-      if (current === s && !s.settled) {
-        try {
-          r.start();
-          running = true;
-          owner = s;
-        } catch (e2) {
-          fail(s, "other", String(e2));
-        }
-      }
-    });
+    running = true;
+    afterCurrent(s);
   }
 }
 
-/** Uruchom po zakończeniu bieżącego słuchania (albo najpóźniej po 1 s). */
-function later(fn: () => void) {
-  queued = fn;
+/**
+ * Uruchom `s`, gdy skończy się bieżące słuchanie. Poza iPhonem przerywamy je
+ * od razu; na iPhonie czekamy na naturalny koniec (przerwanie ogłusza),
+ * a przerywamy dopiero awaryjnie po 15 s.
+ */
+function afterCurrent(s: Session) {
+  const r = recognizer();
+  queued = () => {
+    if (current === s && !s.settled) begin(s);
+  };
   clearTimeout(queueTimer);
-  queueTimer = setTimeout(() => {
-    running = false;
-    runQueued();
-  }, 1000);
+  if (!tapMode()) {
+    try {
+      r?.abort();
+    } catch {}
+  }
+  queueTimer = setTimeout(
+    () => {
+      emit("koniec awaryjny", "poprzednie słuchanie się nie skończyło");
+      try {
+        r?.abort();
+      } catch {}
+      running = false;
+      owner = null;
+      runQueued();
+    },
+    tapMode() ? 15000 : 1000,
+  );
 }
 
 /**
  * Słucha po polsku. onDone dostaje warianty rozpoznania (najlepszy pierwszy;
  * pusta lista = nic nie usłyszano). Zawsze kończy się dokładnie jednym
- * wywołaniem onDone albo onError (abort – żadnym). Nowe słuchanie przerywa
+ * wywołaniem onDone albo onError (abort – żadnym). Nowe słuchanie zastępuje
  * poprzednie.
  */
 export function listen(opts: {
-  /** true: słucha aż do stop() (przytrzymaj i mów); false: kończy po ciszy. */
+  /** true: słucha aż do stop() (przytrzymaj i mów); false: kończy po ciszy. Na iPhonie zawsze po ciszy. */
   continuous: boolean;
+  /** iPhone: krótka zapowiedź („Słucham”) czytana przed startem – obejście błędu iOS. */
+  prime?: string;
   onInterim?: (text: string) => void;
   /** Mikrofon ruszył (po ewentualnej zgodzie) – można mówić. */
   onReady?: () => void;
@@ -284,14 +302,13 @@ export function listen(opts: {
   }
   const prev = current;
   if (prev && !prev.settled) settle(prev); // po cichu – nowe słuchanie zastępuje stare
+  const gentle = tapMode();
   const s: Session = {
-    hold: opts.continuous,
-    loop: opts.continuous && isWebKit(),
+    hold: opts.continuous && !gentle,
     ready: false,
     stopped: false,
     settled: false,
     finals: [],
-    base: 0,
     interim: "",
     onInterim: opts.onInterim,
     onReady: opts.onReady,
@@ -299,19 +316,20 @@ export function listen(opts: {
     onError: opts.onError,
   };
   current = s;
-  if (running) {
-    try {
-      r.abort();
-    } catch {}
-    later(() => {
-      if (current === s && !s.settled) begin(s);
-    });
+  if (gentle && opts.prime) {
+    emit("zapowiedź", opts.prime);
+    say(opts.prime, () => setTimeout(() => begin(s), 400));
   } else begin(s);
 
   return {
     stop() {
       if (s.settled || s.stopped) return;
       s.stopped = true;
+      if (gentle) {
+        // iPhone: nie przerywamy – wynik przyjdzie po ciszy; zapas, gdyby nie przyszedł.
+        s.fallback = setTimeout(() => finish(s), 10000);
+        return;
+      }
       if (!s.ready) {
         // Puszczone, zanim mikrofon ruszył (np. palec poszedł do okienka zgody).
         settle(s);
@@ -327,12 +345,12 @@ export function listen(opts: {
         } catch {}
         // Gdyby przeglądarka nie zgłosiła końca – kończymy sami tym, co mamy.
         s.fallback = setTimeout(() => finish(s), 2500);
-      } else finish(s); // między odcinkami
+      } else finish(s);
     },
     abort() {
       if (s.settled) return;
       settle(s);
-      if (owner === s && running) {
+      if (!gentle && owner === s && running) {
         try {
           r.abort();
         } catch {}

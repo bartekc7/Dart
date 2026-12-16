@@ -14,7 +14,7 @@ import {
   type VoiceDart,
 } from "@/lib/game/voice";
 import { useVoiceConfirm, useVoiceInput, useVoiceOffGame } from "@/lib/game/storage";
-import { listen, useSpeechSupported, type ListenError, type ListenHandle } from "@/lib/voice/listen";
+import { listen, useSpeechSupported, useTapMode, type ListenError, type ListenHandle } from "@/lib/voice/listen";
 import { say, stopSaying } from "@/lib/speech";
 
 /** Jedno odczytanie tego, co powiedział gracz – do potwierdzenia albo wyboru. */
@@ -103,6 +103,8 @@ export function VoiceEntry({ who, example, understand, onManual }: EntryProps) {
   const [askVoice] = useVoiceConfirm();
   const [voiceAsk, setVoiceAsk] = useState(false); // telefon czeka na „tak/nie”
   const [fails, setFails] = useState(0);
+  // iPhone: dotknij i mów (koniec po ciszy) – przerwanie rozpoznawania ogłusza iOS.
+  const tap = useTapMode();
   const handle = useRef<ListenHandle | null>(null);
   const confirmHandle = useRef<ListenHandle | null>(null);
 
@@ -136,6 +138,7 @@ export function VoiceEntry({ who, example, understand, onManual }: EntryProps) {
     setPhase({ p: "listening", text: "", hold, ready: false });
     handle.current = listen({
       continuous: hold,
+      prime: "Słucham.",
       onReady: () => setPhase((ph) => (ph.p === "listening" ? { ...ph, ready: true } : ph)),
       onInterim: (text) => setPhase((ph) => (ph.p === "listening" ? { ...ph, text } : ph)),
       onDone: (alts) => {
@@ -211,31 +214,52 @@ export function VoiceEntry({ who, example, understand, onManual }: EntryProps) {
   return (
     <>
       <div className="mb-2 flex gap-2">
-        <button
-          type="button"
-          aria-label="Przytrzymaj i powiedz"
-          onPointerDown={(e) => {
-            e.preventDefault();
-            try {
-              e.currentTarget.setPointerCapture(e.pointerId);
-            } catch {}
-            start(true);
-          }}
-          onPointerUp={release}
-          onPointerCancel={release}
-          onContextMenu={(e) => e.preventDefault()}
-          className={`flex h-12 min-w-0 flex-1 touch-none select-none items-center justify-center rounded-2xl px-3 text-white transition [-webkit-touch-callout:none] ${
-            listening ? "scale-[0.98] bg-red ring-4 ring-red/40" : "bg-green active:scale-95"
-          }`}
-        >
-          {listening ? (
-            <span className="max-w-full truncate text-base font-bold">
-              🎤 {phase.text || (phase.ready ? "Słucham… puść, gdy skończysz" : "Włączam mikrofon…")}
-            </span>
-          ) : (
-            <span className="whitespace-nowrap text-lg font-bold max-[380px]:text-base">🎤 Przytrzymaj i mów</span>
-          )}
-        </button>
+        {tap ? (
+          <button
+            type="button"
+            aria-label="Dotknij i powiedz"
+            onClick={() => {
+              if (!listening) start(false);
+            }}
+            className={`flex h-12 min-w-0 flex-1 select-none items-center justify-center rounded-2xl px-3 text-white transition ${
+              listening ? "scale-[0.98] bg-red ring-4 ring-red/40" : "bg-green active:scale-95"
+            }`}
+          >
+            {listening ? (
+              <span className="max-w-full truncate text-base font-bold">
+                🎤 {phase.text || (phase.ready ? "Słucham… powiedz serię" : "Chwila…")}
+              </span>
+            ) : (
+              <span className="whitespace-nowrap text-lg font-bold max-[380px]:text-base">🎤 Dotknij i mów</span>
+            )}
+          </button>
+        ) : (
+          <button
+            type="button"
+            aria-label="Przytrzymaj i powiedz"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              try {
+                e.currentTarget.setPointerCapture(e.pointerId);
+              } catch {}
+              start(true);
+            }}
+            onPointerUp={release}
+            onPointerCancel={release}
+            onContextMenu={(e) => e.preventDefault()}
+            className={`flex h-12 min-w-0 flex-1 touch-none select-none items-center justify-center rounded-2xl px-3 text-white transition [-webkit-touch-callout:none] ${
+              listening ? "scale-[0.98] bg-red ring-4 ring-red/40" : "bg-green active:scale-95"
+            }`}
+          >
+            {listening ? (
+              <span className="max-w-full truncate text-base font-bold">
+                🎤 {phase.text || (phase.ready ? "Słucham… puść, gdy skończysz" : "Włączam mikrofon…")}
+              </span>
+            ) : (
+              <span className="whitespace-nowrap text-lg font-bold max-[380px]:text-base">🎤 Przytrzymaj i mów</span>
+            )}
+          </button>
+        )}
         <button
           type="button"
           onClick={() => {
@@ -293,7 +317,11 @@ export function VoiceEntry({ who, example, understand, onManual }: EntryProps) {
                 <p className="text-lg font-semibold">{phase.heard ? "Nie zrozumiałem" : "Nic nie usłyszałem"}</p>
                 {phase.heard && <Heard text={phase.heard} />}
                 <p className="mt-2 text-muted">
-                  {phase.heard ? "Powiedz to np. tak:" : "Przytrzymaj przycisk przez cały czas mówienia, np."}
+                  {phase.heard
+                    ? "Powiedz to np. tak:"
+                    : tap
+                      ? "Mów zaraz po „Słucham”, całą serię bez dłuższych przerw, np."
+                      : "Przytrzymaj przycisk przez cały czas mówienia, np."}
                   <br />
                   <b className="text-ink">{example}</b>
                 </p>

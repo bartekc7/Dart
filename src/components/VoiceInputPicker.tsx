@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useVoiceConfirm, useVoiceInput } from "@/lib/game/storage";
-import { useSpeechSupported, warmUpMic } from "@/lib/voice/listen";
+import { useSpeechSupported, useTapMode, warmUpMic } from "@/lib/voice/listen";
 
 type Mic = "idle" | "asking" | "ok" | "denied" | "other";
 
@@ -12,6 +12,7 @@ export function VoiceInputPicker() {
   const [on, setOn] = useVoiceInput();
   const [ask, setAsk] = useVoiceConfirm();
   const supported = useSpeechSupported();
+  const tap = useTapMode();
   const [mic, setMic] = useState<Mic>("idle");
 
   /** Od razu prosimy o mikrofon – okienko zgody wyskoczy teraz, a nie w grze. */
@@ -69,8 +70,10 @@ export function VoiceInputPicker() {
         </div>
       )}
       <p className="mt-2 text-sm text-muted">
-        W grze, 1 na 1 i treningach przytrzymaj „🎤 Przytrzymaj i mów”, powiedz serię (np. „dwa, tripple osiem, double
-        dziewiętnaście”) i puść. Zapis dopiero po potwierdzeniu. Klawiatura zostaje, a „⌨️ Ręcznie” wyłącza głos do końca gry
+        {tap
+          ? "W grze, 1 na 1 i treningach dotknij „🎤 Dotknij i mów”, poczekaj na „Słucham” i powiedz całą serię (np. „dwa, tripple osiem, double dziewiętnaście”) – po chwili ciszy telefon sam skończy słuchać."
+          : "W grze, 1 na 1 i treningach przytrzymaj „🎤 Przytrzymaj i mów”, powiedz serię (np. „dwa, tripple osiem, double dziewiętnaście”) i puść."}{" "}
+        Zapis dopiero po potwierdzeniu. Klawiatura zostaje, a „⌨️ Ręcznie” wyłącza głos do końca gry
         albo treningu. Dotyczy tego telefonu – włącz na tym, który liczy punkty.
       </p>
       <p className="mt-1 text-sm text-muted">
