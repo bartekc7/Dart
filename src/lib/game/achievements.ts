@@ -94,6 +94,20 @@ export const ACHIEVEMENTS: Achievement[] = [
   A(49, "special", "💯", "Chłopak na 100", "Zdobądź co najmniej 100 punktów w jednej kolejce."),
   A(76, "special", "🍸", "James Bond", "Rzuć w jednej kolejce po kolei: pudło, pudło, pojedyncze 7 (0-0-7).", true),
   A(77, "special", "🚓", "07 zgłoś się", "Rzuć w jednej kolejce po kolei: pudło, pojedyncze 7, pudło (0-7-0).", true),
+  A(78, "special", "🧒", "Młodzieżówka", "Traf pojedyncze 5, 10 i 15 w jednej kolejce (kolejność dowolna).", true),
+  A(79, "special", "🐶", "101 Dalmatyńczyków", "Zdobądź dokładnie 101 punktów w kolejce."),
+  A(80, "special", "😈", "Szatan", "Rzuć w jednej kolejce trzy pojedyncze 6 (6-6-6).", true),
+  A(81, "special", "🚫", "Error 404", "Rzuć w jednej kolejce po kolei: pojedyncze 4, pudło, pojedyncze 4 (4-0-4).", true),
+  A(82, "special", "☎️", "Wykręć numer alarmowy", "Rzuć w jednej kolejce po kolei: pojedyncze 1, 1, 2 (1-1-2).", true),
+  A(83, "special", "🚀", "Houston, startujemy!", "Rzuć w jednej kolejce po kolei: pojedyncze 3, 2, 1 (3-2-1).", true),
+  A(84, "special", "♠️", "Blackjack", "Zdobądź dokładnie 21 punktów w kolejce."),
+  A(85, "special", "🙅", "Bad Request", "Rzuć w jednej kolejce po kolei: pojedyncze 4, pudło, pudło (4-0-0).", true),
+  A(86, "special", "🤖", "Myślę binarnie", "Rzuć w jednej kolejce po kolei: pojedyncze 1, 1, pudło (1-1-0).", true),
+  A(87, "special", "🧾", "VATowiec", "Zdobądź dokładnie 23 punkty w kolejce."),
+  A(88, "special", "⌨️", "Ctrl+C, Ctrl+V", "Dwie Twoje kolejki z rzędu po 0 punktów."),
+  A(89, "special", "🧪", "Dziwne, na bazie testowej działało", "Pierwsza kolejka w meczu za co najmniej 50 punktów, a następna za 0."),
+  A(90, "special", "🪶", "Firebird 3.0", "Rzuć w jednej kolejce po kolei: pojedyncze 3, pudło, pudło (3-0-0).", true),
+  A(91, "special", "🔥", "Firebird 5.0", "Rzuć w jednej kolejce po kolei: pojedyncze 5, pudło, pudło (5-0-0).", true),
 
   A(50, "long", "📋", "Stażysta", "Rozegraj 10 meczów."),
   A(51, "long", "📝", "Umowa na czas określony", "Rozegraj 25 meczów."),
@@ -252,6 +266,8 @@ export function addGame(prev: AchProgress, memberId: string, game: AchGame): Ach
   let allDartsKnown = true;
   let everyDartScored = true;
   let comeback = false;
+  /** Poprzednia seria gracza w tej grze (bez przekroczeń = punkty, przekroczenie = null). */
+  let prevMine: { scored: number | null; first: boolean } | null = null;
 
   for (const t of game.turns) {
     const mine = t.playerId === memberId;
@@ -283,7 +299,13 @@ export function addGame(prev: AchProgress, memberId: string, game: AchGame): Ach
         if (t.scored === 60) unlock(17, at);
         if (t.scored >= 100) unlock(49, at);
         if (t.scored === 100 && before - t.scored === 1) unlock(70, at);
+        if (t.scored === 101) unlock(79, at);
+        if (t.scored === 21) unlock(84, at);
+        if (t.scored === 23) unlock(87, at);
+        if (t.scored === 0 && prevMine?.scored === 0) unlock(88, at);
+        if (t.scored === 0 && prevMine?.first && (prevMine.scored ?? 0) >= 50) unlock(89, at);
       }
+      prevMine = { scored: t.bust ? null : t.scored, first: myTurns === 1 };
 
       // Trafione pola (tryb rzutek).
       const doubles = f.filter(isDouble);
@@ -317,6 +339,19 @@ export function addGame(prev: AchProgress, memberId: string, game: AchGame): Ach
         // Kolejność rzutek ma znaczenie; „7” = pojedyncze 7.
         if (f.join() === "0,0,7") unlock(76, at);
         if (f.join() === "0,7,0") unlock(77, at);
+        if ([...f].sort().join() === "10,15,5") unlock(78, at);
+        const combo: Record<string, number> = {
+          "6,6,6": 80,
+          "4,0,4": 81,
+          "1,1,2": 82,
+          "3,2,1": 83,
+          "4,0,0": 85,
+          "1,1,0": 86,
+          "3,0,0": 90,
+          "5,0,0": 91,
+        };
+        const hit = combo[f.join()];
+        if (hit) unlock(hit, at);
       }
       if (f.includes("25") && f.includes("D25")) unlock(41, at);
       if (singles.length && doubles.length && triples.length) unlock(74, at);
