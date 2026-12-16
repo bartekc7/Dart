@@ -10,7 +10,7 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
-    id: "2026-12-16-3",
+    id: "2026-12-16-4",
     date: "16 grudnia",
     items: [
       {
