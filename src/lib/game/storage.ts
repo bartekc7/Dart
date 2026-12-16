@@ -67,6 +67,11 @@ export function useStoredGame(): [GameState | null | undefined, (v: GameState | 
   const game = raw === undefined ? undefined : isGameState(raw) ? raw : null;
   return [game, set as (v: GameState | null) => void];
 }
+/** Usuwa grę z telefonu, o ile to wciąż ta sama gra (np. anulowana na innym telefonie). */
+export function clearStoredGame(id: string) {
+  const raw = read<unknown>(GAME_KEY);
+  if (isGameState(raw) && raw.id === id) write(GAME_KEY, null);
+}
 /**
  * Trwający trening solo. Żyje w telefonie (działa bez sieci), a kopia w toku jest
  * synchronizowana z serwerem, żeby dało się go dokończyć na innym urządzeniu gracza.

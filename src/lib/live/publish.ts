@@ -1,6 +1,7 @@
 "use client";
 
 import { api } from "@/lib/api";
+import { clearStoredGame } from "@/lib/game/storage";
 import type { GameState } from "@/lib/game/types";
 
 /**
@@ -10,7 +11,8 @@ import type { GameState } from "@/lib/game/types";
  */
 export function publishLive(game: GameState) {
   if (!game.id) return;
-  api(`/api/live/${encodeURIComponent(game.id)}`, {
+  const id = game.id;
+  api<{ cancelled?: boolean }>(`/api/live/${encodeURIComponent(id)}`, {
     method: "PUT",
     body: {
       target: game.settings.target,
@@ -20,7 +22,12 @@ export function publishLive(game: GameState) {
       startedAt: game.startedAt,
       rev: Date.now(),
     },
-  }).catch(() => {});
+  })
+    // Ktoś anulował tę grę (np. jeszcze przed pierwszą serią) – nie liczymy jej dalej.
+    .then((out) => {
+      if (out?.cancelled) clearStoredGame(id);
+    })
+    .catch(() => {});
 }
 
 export function removeLive(id: string | undefined) {

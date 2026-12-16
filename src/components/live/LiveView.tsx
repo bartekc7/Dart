@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { FinalStandings, GameStats } from "@/components/game/FinalStandings";
 import { useLeague, useMemberName, usePlayerColors, usePlayerIcons } from "@/components/league/LeagueProvider";
 import { PlayerDot } from "@/components/ui/PlayerDot";
@@ -20,6 +20,7 @@ import { AchievementToasts } from "@/components/achievements/AchievementToasts";
 import { GameAchievements } from "@/components/achievements/GameAchievements";
 import { useGameAchievements, useGameRecords } from "@/components/achievements/useAchievements";
 import { AchCount } from "@/components/achievements/AchBadge";
+import { removeLive } from "@/lib/live/publish";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
 /** Trwająca gra: szybko; zakończona już się nie zmieni. */
@@ -166,6 +167,51 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
       <p className="text-center text-sm text-muted">
         Punkty wpisuje {game.scorer.name ?? "inny telefon"}. Ekran odświeża się sam.
       </p>
+      {state.turns.length === 0 && <CancelUnstarted id={game.id} />}
+    </div>
+  );
+}
+
+/**
+ * Gra jeszcze bez żadnej serii może wisieć jako „Trwa gra”, gdy telefon liczący
+ * odłożono albo zgubił zasięg. Wtedy każdy z ligi może ją anulować – nic nie przepada.
+ */
+function CancelUnstarted({ id }: { id: string }) {
+  const router = useRouter();
+  const [confirm, setConfirm] = useState(false);
+  if (!confirm)
+    return (
+      <button
+        type="button"
+        onClick={() => setConfirm(true)}
+        className="w-full rounded-xl border border-dashed border-line py-2 text-sm font-semibold text-muted active:bg-surface-2"
+      >
+        ✕ Anuluj grę
+      </button>
+    );
+  return (
+    <div className="flex flex-col gap-3 rounded-2xl bg-surface-2 p-4 ring-1 ring-line">
+      <p className="text-lg font-semibold">Anulować grę?</p>
+      <p className="text-muted">Nikt jeszcze nie rzucał. Gra zniknie u wszystkich i nie trafi do rankingu.</p>
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => setConfirm(false)}
+          className="min-h-14 rounded-2xl bg-surface text-lg font-semibold ring-1 ring-line"
+        >
+          Nie
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            removeLive(id);
+            router.push("/");
+          }}
+          className="min-h-14 rounded-2xl bg-red text-lg font-semibold text-white"
+        >
+          Anuluj grę
+        </button>
+      </div>
     </div>
   );
 }

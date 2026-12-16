@@ -543,6 +543,9 @@ const FINISHED_VISIBLE = "10 minutes";
 export async function publishLiveGame(db: Db, me: Me, input: GameInput & { rev?: unknown }) {
   const rev = Number(input.rev);
   if (!Number.isSafeInteger(rev) || rev < 0) throw new UserError("Niepełne dane gry.");
+  const id = typeof input.id === "string" ? input.id : "";
+  // Anulowana gra już nie wraca – telefon liczący dostaje `cancelled` i czyści ją u siebie.
+  if (await isCancelled(db, me.league.id, id)) return { updated: false, created: false, cancelled: true };
   const state = await replayGame(db, me, input);
   await requireEnoughPlayers(db, me, state);
   const { rowCount, rows } = await db.query(
@@ -551,18 +554,25 @@ export async function publishLiveGame(db: Db, me: Me, input: GameInput & { rev?:
      on conflict (id) do update
        set state = excluded.state, scorer_id = excluded.scorer_id, finished = excluded.finished,
            rev = excluded.rev, updated_at = now()
-     where live_games.league_id = excluded.league_id and live_games.rev < excluded.rev
+     where live_games.league_id = excluded.league_id and live_games.rev < excluded.rev and not live_games.cancelled
      returning (xmax = 0) as inserted`,
     [state.id, me.league.id, JSON.stringify(state), me.member.id, isGameOver(state), rev],
   );
+  // Anulowanie mogło wejść między sprawdzeniem a zapisem.
+  if (rowCount === 0 && (await isCancelled(db, me.league.id, id))) return { updated: false, created: false, cancelled: true };
   // `created` – pierwszy stan tej gry (start gry w rejestrze zdarzeń).
-  return { updated: rowCount === 1, created: rows[0]?.inserted === true };
+  return { updated: rowCount === 1, created: rows[0]?.inserted === true, cancelled: false };
+}
+
+async function isCancelled(db: Db, leagueId: string, id: string) {
+  const { rowCount } = await db.query("select 1 from live_games where id = $1 and league_id = $2 and cancelled", [id, leagueId]);
+  return rowCount === 1;
 }
 
 const LIVE_SELECT = `
   select g.id, g.state, g.finished, g.updated_at, g.scorer_id, m.name as scorer_name
     from live_games g left join members m on m.id = g.scorer_id
-   where g.league_id = $1
+   where g.league_id = $1 and not g.cancelled
      and ((not g.finished and g.updated_at > now() - interval '${LIVE_STALE}')
        or (g.finished and g.updated_at > now() - interval '${FINISHED_VISIBLE}'))`;
 
@@ -730,13 +740,32 @@ export async function leagueRanking(db: Db, leagueId: string): Promise<{ rows: R
 }
 
 /** Przerwana gra znika z podglądu (np. „Zacznij nową grę” w trakcie). */
+/**
+ * Anulowanie gry na żywo (albo sprzątanie po zakończonej). Zamiast kasować zostawiamy
+ * ślad `cancelled`: zapis startu gry potrafi dojść do serwera dopiero po anulowaniu
+ * (wolne łącze, zimny start funkcji) i bez śladu wskrzesiłby grę jako „Trwa gra”,
+ * której nikt nie mógłby już usunąć. Ślad nie jest widoczny i znika po dobie.
+ */
 export async function deleteLiveGame(db: Db, me: Me, id: string): Promise<{ cancelled: boolean }> {
-  const { rows } = await db.query("delete from live_games where id = $1 and league_id = $2 returning finished", [
-    id,
-    me.league.id,
-  ]);
+  if (typeof id !== "string" || !id || id.length > 64) return { cancelled: false };
+  const { rows: before } = await db.query(
+    "select finished, cancelled, scorer_id, jsonb_array_length(coalesce(state->'turns', '[]')) as turns from live_games where id = $1 and league_id = $2",
+    [id, me.league.id],
+  );
+  // Cudzą grę wolno anulować tylko przed pierwszą serią (wisi, bo telefon liczący odłożono).
+  const g = before[0];
+  if (g && !g.cancelled && !g.finished && g.scorer_id && g.scorer_id !== me.member.id && Number(g.turns) > 0)
+    throw new UserError("Tę grę może anulować tylko telefon, który liczy punkty.", 403);
+  await db.query(
+    `insert into live_games (id, league_id, state, finished, cancelled, rev)
+     values ($1, $2, '{}', true, true, 0)
+     on conflict (id) do update set cancelled = true, finished = true, updated_at = now()
+     where live_games.league_id = excluded.league_id`,
+    [id, me.league.id],
+  );
+  await db.query("delete from live_games where cancelled and updated_at < now() - interval '1 day'");
   // Usunięcie niezakończonej gry = anulowanie (do rejestru zdarzeń).
-  return { cancelled: rows.length > 0 && !rows[0].finished };
+  return { cancelled: before.length > 0 && !before[0].finished && !before[0].cancelled };
 }
 
 export interface MemberStats {

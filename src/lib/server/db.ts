@@ -106,6 +106,8 @@ create table if not exists live_games (
   updated_at timestamptz not null default now()
 );
 create index if not exists live_games_league on live_games (league_id, updated_at desc);
+-- Anulowana gra zostaje jako ślad, żeby spóźniony zapis z telefonu liczącego jej nie wskrzesił.
+alter table live_games add column if not exists cancelled boolean not null default false;
 alter table leagues add column if not exists entry_mode text not null default 'sum';
 alter table leagues add column if not exists recovery_hash text;
 -- Usunięty gracz, który ma rozegrane gry, zostaje nieaktywny: znika z list, a jego wyniki zostają.

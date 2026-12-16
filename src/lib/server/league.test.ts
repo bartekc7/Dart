@@ -292,6 +292,40 @@ describe.skipIf(!url)("liga w bazie", () => {
     expect(await liveGames(db, me.league.id)).toEqual([]);
   });
 
+  it("anulowana nierozpoczęta gra nie wraca po spóźnionym zapisie startu", async () => {
+    const me = await requireMe(db, ania);
+    const viewer = await requireMe(db, bartek);
+    const ids = Object.fromEntries((await listMembers(db, me.league.id)).map((m) => [m.name, m.id]));
+    const base = { target: 101, players: [ids.Ania, ids.Bartek, ids.Celina] };
+
+    // Anulowanie dochodzi do serwera przed startem gry (wolne łącze, zimny start funkcji).
+    expect(await deleteLiveGame(db, me, "wyscig")).toEqual({ cancelled: false });
+    const late = await publishLiveGame(db, me, { ...base, id: "wyscig", turns: [], rev: 1 });
+    expect(late).toMatchObject({ updated: false, cancelled: true });
+    expect(await liveGames(db, viewer.league.id)).toEqual([]);
+    expect(await liveGame(db, viewer.league.id, "wyscig")).toBeNull();
+
+    // Start doszedł pierwszy, anulowanie po nim – kolejny spóźniony zapis też nie wskrzesza gry.
+    await publishLiveGame(db, me, { ...base, id: "zwykla", turns: [], rev: 1 });
+    expect(await deleteLiveGame(db, me, "zwykla")).toEqual({ cancelled: true });
+    expect((await publishLiveGame(db, me, { ...base, id: "zwykla", turns: [], rev: 2 })).cancelled).toBe(true);
+    expect(await liveGames(db, viewer.league.id)).toEqual([]);
+
+    // Gra, która wisi bez żadnej serii, może anulować każdy z ligi (np. odłożony telefon liczącego).
+    await publishLiveGame(db, me, { ...base, id: "wisi", turns: [], rev: 1 });
+    expect(await deleteLiveGame(db, viewer, "wisi")).toEqual({ cancelled: true });
+    expect(await liveGames(db, me.league.id)).toEqual([]);
+    // Telefon liczący dowiaduje się o tym przy następnej serii.
+    expect((await publishLiveGame(db, me, { ...base, id: "wisi", turns: [{ scored: 20 }], rev: 2 })).cancelled).toBe(true);
+
+    // Rozpoczętą grę anuluje tylko telefon, który liczy punkty.
+    await publishLiveGame(db, me, { ...base, id: "trwa", turns: [{ scored: 20 }], rev: 1 });
+    await expect(deleteLiveGame(db, viewer, "trwa")).rejects.toThrow(/liczy punkty/);
+    expect(await liveGames(db, me.league.id)).toHaveLength(1);
+    expect(await deleteLiveGame(db, me, "trwa")).toEqual({ cancelled: true });
+    expect(await liveGames(db, me.league.id)).toEqual([]);
+  });
+
   it("nowa gra ligowa jest od 3 graczy; gry sprzed limitu można dokończyć", async () => {
     const me = await requireMe(db, ania);
     const ids = Object.fromEntries((await listMembers(db, me.league.id)).map((m) => [m.name, m.id]));
