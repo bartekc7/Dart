@@ -12,6 +12,7 @@ import { checkout, currentPlayer, finishedAt, finishOrder, formatCheckout, forma
 import { SinceFinish } from "@/components/game/SinceFinish";
 import { GameClock } from "@/components/game/GameClock";
 import { useNow } from "@/lib/useNow";
+import { useWakeLockWhileChanging } from "@/lib/useWakeLock";
 import { useSeenFinished } from "@/lib/game/storage";
 import type { GameState } from "@/lib/game/types";
 import { FAST_POLL_MS, IDLE_POLL_MS, usePoll } from "@/lib/live/usePoll";
@@ -84,6 +85,8 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
   const earned = useGameAchievements(state);
   const records = useGameRecords(state);
   const memberName = useMemberName();
+  // Podgląd trwającej gry nie gasi ekranu (puszcza po 10 min bez rzutu).
+  useWakeLockWhileChanging(game.updatedAt);
 
   return (
     <div className="flex flex-col gap-4">

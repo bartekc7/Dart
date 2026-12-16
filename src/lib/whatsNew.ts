@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-16-2",
+    date: "16 grudnia",
+    items: [
+      {
+        icon: "💡",
+        title: "Podgląd gry nie gasi ekranu",
+        text: "Gdy oglądasz trwającą grę na swoim telefonie, ekran już nie gaśnie. Jeśli przez 10 minut nikt nic nie rzuci, telefon znowu może zgasić ekran. Na iPhonie z aplikacją na ekranie początkowym działa od iOS 18.4.",
+      },
+    ],
+  },
+  {
     id: "2026-12-15",
     date: "15 grudnia",
     items: [
