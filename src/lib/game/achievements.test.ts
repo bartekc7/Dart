@@ -32,9 +32,70 @@ function game(turns: Turn[], opts: Partial<AchGame> = {}): AchGame {
 const ids = (g: AchGame, member = "a") => Object.keys(addGame(emptyProgress(), member, g).unlocked).map(Number).sort((x, y) => x - y);
 
 describe("osiągnięcia", () => {
-  it("ma 77 pozycji z unikalnymi numerami", () => {
-    expect(ACHIEVEMENTS).toHaveLength(77);
-    expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(77);
+  it("ma 91 pozycji z unikalnymi numerami", () => {
+    expect(ACHIEVEMENTS).toHaveLength(91);
+    expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(91);
+  });
+
+  it("kombinacje rzutek – kolejność ma znaczenie, każda daje dokładnie jedno osiągnięcie", () => {
+    const combos: [string[], number][] = [
+      [["6", "6", "6"], 80],
+      [["4", "0", "4"], 81],
+      [["1", "1", "2"], 82],
+      [["3", "2", "1"], 83],
+      [["4", "0", "0"], 85],
+      [["1", "1", "0"], 86],
+      [["3", "0", "0"], 90],
+      [["5", "0", "0"], 91],
+    ];
+    const comboIds = [76, 77, 80, 81, 82, 83, 85, 86, 90, 91];
+    for (const [f, id] of combos) {
+      const got = ids(game([darts("a", f)]));
+      expect(got).toContain(id);
+      expect(got.filter((x) => comboIds.includes(x))).toEqual([id]);
+    }
+    // Inna kolejność albo double/triple się nie liczą.
+    for (const f of [["0", "0", "4"], ["0", "4", "0"], ["2", "1", "1"], ["1", "2", "3"], ["0", "1", "1"], ["0", "0", "3"], ["0", "5", "0"], ["6", "6", "D6"], ["T4", "0", "4"]]) {
+      const got = ids(game([darts("a", f)]));
+      expect(got.filter((x) => comboIds.includes(x))).toEqual([]);
+    }
+    // Tryb sumy nie zna pól.
+    expect(ids(game([sum("a", 18)]))).not.toContain(80);
+  });
+
+  it("Młodzieżówka: pojedyncze 5, 10 i 15 w dowolnej kolejności", () => {
+    expect(ids(game([darts("a", ["15", "5", "10"])]))).toContain(78);
+    expect(ids(game([darts("a", ["5", "10", "15"])]))).toContain(78);
+    expect(ids(game([darts("a", ["5", "D10", "15"])]))).not.toContain(78);
+    expect(ids(game([sum("a", 30)]))).not.toContain(78);
+  });
+
+  it("sumy serii 101, 21 i 23 – także w trybie sumy, bez przekroczeń", () => {
+    expect(ids(game([sum("a", 101)], { target: 201 }))).toContain(79);
+    expect(ids(game([sum("a", 21)]))).toContain(84);
+    expect(ids(game([sum("a", 23)]))).toContain(87);
+    expect(ids(game([darts("a", ["T5", "1", "5"])]))).toContain(84);
+    expect(ids(game([sum("a", 90), sum("b", 1), sum("a", 21, true)]))).not.toContain(84);
+  });
+
+  it("Ctrl+C, Ctrl+V: dwie kolejne serie gracza po 0", () => {
+    expect(ids(game([sum("a", 0), sum("b", 5), sum("a", 0)]))).toContain(88);
+    expect(ids(game([sum("a", 0), sum("b", 5), sum("a", 3), sum("b", 5), sum("a", 0)]))).not.toContain(88);
+    // Przekroczenie to nie seria za 0.
+    expect(ids(game([sum("a", 95), sum("b", 5), sum("a", 0), sum("b", 5), sum("a", 20, true)]))).not.toContain(88);
+    // Zera w dwóch różnych grach się nie sumują.
+    const p1 = addGame(emptyProgress(), "a", game([sum("a", 0)]));
+    const p2 = addGame(p1, "a", game([sum("a", 0)], { id: "g2" }));
+    expect(p2.unlocked[88]).toBeUndefined();
+  });
+
+  it("Dziwne, na bazie testowej działało: pierwsza seria ≥50, następna 0", () => {
+    expect(ids(game([sum("a", 50), sum("b", 5), sum("a", 0)]))).toContain(89);
+    expect(ids(game([sum("a", 49), sum("b", 5), sum("a", 0)]))).not.toContain(89);
+    // Tylko pierwsza seria w meczu.
+    expect(ids(game([sum("a", 5), sum("b", 5), sum("a", 60), sum("b", 5), sum("a", 0)]))).not.toContain(89);
+    // „Potem 0” = od razu następna seria.
+    expect(ids(game([sum("a", 60), sum("b", 5), sum("a", 5), sum("b", 5), sum("a", 0)]))).not.toContain(89);
   });
 
   it("James Bond (0-0-7) i 07 zgłoś się (0-7-0) – liczy się kolejność", () => {
@@ -95,7 +156,7 @@ describe("osiągnięcia", () => {
 
   it("pola w trybie rzutek", () => {
     expect(ids(game([darts("a", ["20", "20", "20"])]))).toEqual([5, 12, 13, 17, 35, 36]);
-    expect(ids(game([darts("a", ["T20", "D20", "1"])], { target: 201 }))).toEqual([1, 5, 7, 8, 49, 74]);
+    expect(ids(game([darts("a", ["T20", "D20", "1"])], { target: 201 }))).toEqual([1, 5, 7, 8, 49, 74, 79]);
     expect(ids(game([darts("a", ["25", "D25", "25"])]))).toEqual([5, 24, 25, 41, 49, 70, 75]);
     expect(ids(game([darts("a", ["1", "5", "20"])]))).toEqual([1, 5, 12, 40, 47]);
   });
