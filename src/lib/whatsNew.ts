@@ -410,6 +410,22 @@ export function unseenReleases(seen: string | null): WhatsNewRelease[] {
   return RELEASES.filter((r) => r.id > seen);
 }
 
+export type WhatsNewDay = { key: string; date: string; items: WhatsNewItem[] };
+
+/**
+ * Łączy wydania z tego samego dnia (kolejne wpisy o tej samej dacie) w jedną
+ * grupę – na ekranie jeden nagłówek daty na dzień. Kolejność bez zmian.
+ */
+export function groupByDay(releases: WhatsNewRelease[]): WhatsNewDay[] {
+  const days: WhatsNewDay[] = [];
+  for (const r of releases) {
+    const last = days[days.length - 1];
+    if (last && last.date === r.date) last.items.push(...r.items);
+    else days.push({ key: r.id, date: r.date, items: [...r.items] });
+  }
+  return days;
+}
+
 /**
  * Czy pokazać okno. Nowej osobie (pierwsza wizyta) nie pokazujemy – od razu
  * zapamiętujemy najnowszą wersję. Kto grał przed wprowadzeniem okna

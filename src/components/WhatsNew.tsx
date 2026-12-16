@@ -3,13 +3,21 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { DuelIcon } from "@/components/ui/DuelIcon";
-import { markSeen, readSeen, shouldShow, unseenReleases, type WhatsNewRelease } from "@/lib/whatsNew";
+import {
+  groupByDay,
+  markSeen,
+  readSeen,
+  shouldShow,
+  unseenReleases,
+  type WhatsNewItem,
+  type WhatsNewRelease,
+} from "@/lib/whatsNew";
 
-/** Lista nowości jednego wydania – używana w oknie i na stronie /co-nowego. */
-export function ReleaseItems({ release }: { release: WhatsNewRelease }) {
+/** Lista nowości jednego dnia – używana w oknie i na stronie /co-nowego. */
+export function ReleaseItems({ items }: { items: WhatsNewItem[] }) {
   return (
     <ul className="flex flex-col gap-3">
-      {release.items.map((item) => (
+      {items.map((item) => (
         <li key={item.title} className="flex gap-3 rounded-2xl bg-surface-2/60 p-3 ring-1 ring-line">
           <span
             aria-hidden
@@ -90,10 +98,10 @@ export function WhatsNewPopup() {
           </button>
         </div>
         <div className="flex flex-col gap-5 overflow-y-auto px-5 pb-2">
-          {releases.map((r, i) => (
-            <div key={r.id} className="flex flex-col gap-2">
-              {i > 0 && <p className="text-sm font-semibold text-muted">Wcześniej – {r.date}</p>}
-              <ReleaseItems release={r} />
+          {groupByDay(releases).map((d, i) => (
+            <div key={d.key} className="flex flex-col gap-2">
+              {i > 0 && <p className="text-sm font-semibold text-muted">Wcześniej – {d.date}</p>}
+              <ReleaseItems items={d.items} />
             </div>
           ))}
         </div>
