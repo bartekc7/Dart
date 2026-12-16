@@ -83,7 +83,7 @@ export function ResultsView({
       <div className="mt-auto flex flex-col gap-2 pt-2">
         {/* Rewanż tylko w składzie, który może zagrać (stare gry 1–2 osobowe: od nowa). */}
         <div className={`grid gap-2 ${canRematch ? "grid-cols-2" : "grid-cols-1"}`}>
-          {canRematch && <Button onClick={() => onChange(rematch(game))}>Rewanż</Button>}
+          {canRematch && <Button onClick={() => onChange({ ...rematch(game), waiting: true })}>Rewanż</Button>}
           <Button variant={canRematch ? "secondary" : "primary"} onClick={() => onChange(null)}>
             Nowa gra
           </Button>

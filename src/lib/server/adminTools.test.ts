@@ -4,7 +4,8 @@ import { ensureSchema } from "./db";
 import { adminDbSize, adminEvents, adminInactiveLeagues, deleteInactiveLeague, DB_TABLES } from "./admin";
 import { adminErrors, pruneErrors, recordError } from "./errors";
 import { profileForMember } from "./duels";
-import { addMember, createLeague, joinLeague, listMembers, newDeviceToken, publishLiveGame, requireMe, saveGame } from "./league";
+import { addMember, createLeague, joinLeague, listMembers, newDeviceToken, requireMe } from "./league";
+import { publishC, saveC } from "./testConfirm";
 import { saveTraining } from "./training";
 import { addAim, startTraining } from "../training";
 
@@ -22,7 +23,7 @@ describe.skipIf(!url)("panel admina: błędy, baza i nieaktywne ligi", () => {
     await joinLeague(db, newDeviceToken(), me.league.joinCode, rival);
     await addMember(db, me, `${rival} 2`); // gra ligowa jest od 3 graczy
     const players = (await listMembers(db, me.league.id)).map((m) => m.id);
-    await saveGame(db, me, { id: `${league}-g`, target: 101, players, turns: [{ scored: 101 }, { scored: 101 }] });
+    await saveC(db, me, { id: `${league}-g`, target: 101, players, turns: [{ scored: 101 }, { scored: 101 }] });
     let t = startTraining("aim", "20");
     for (let i = 0; i < 30; i++) t = addAim(t, "S");
     await saveTraining(db, me, { id: `${league}-t`, data: t });
@@ -66,7 +67,7 @@ describe.skipIf(!url)("panel admina: błędy, baza i nieaktywne ligi", () => {
   it("trwająca gra albo świeży trening czynią ligę aktywną", async () => {
     const me = await requireMe(db, tokens.druga);
     const players = (await listMembers(db, me.league.id)).map((m) => m.id);
-    await publishLiveGame(db, me, { id: "trwa", target: 101, players, turns: [], rev: 1 });
+    await publishC(db, me, { id: "trwa", target: 101, players, turns: [], rev: 1 });
     await db.query("update live_games set updated_at = now() - interval '40 days' where id = 'trwa'");
     expect((await adminInactiveLeagues(db)).map((l) => l.name)).toEqual(["Stara"]);
     await expect(deleteInactiveLeague(db, ids.Druga, "Druga")).rejects.toThrow(/ostatnich 30 dniach/);

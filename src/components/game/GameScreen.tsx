@@ -9,6 +9,7 @@ import { publishLive } from "@/lib/live/publish";
 import { useEffect } from "react";
 import { AchievementToasts } from "@/components/achievements/AchievementToasts";
 import { useGameAchievements, useGameRecords } from "@/components/achievements/useAchievements";
+import { LobbyView } from "./LobbyView";
 import { PlayView } from "./PlayView";
 import { ResultsView } from "./ResultsView";
 import { SetupView } from "./SetupView";
@@ -22,9 +23,13 @@ export function GameScreen() {
   const memberName = useMemberName();
 
   // Każda zmiana (seria, cofnięcie, koniec) trafia do podglądu u pozostałych graczy.
+  // Gra czekająca na potwierdzenia wysyła skład sama (LobbyView), z obsługą błędów.
   useEffect(() => {
-    if (game) publishLive(game);
+    if (game && !game.waiting) publishLive(game);
   }, [game]);
+
+  // Najpierw wybrani gracze potwierdzają udział na swoich telefonach.
+  if (game?.waiting) return <LobbyView game={game} onChange={setGame} />;
 
   // Trwająca gra działa też bez sieci – liga potrzebna dopiero przy zapisie wyniku.
   if (game && !isGameOver(game))

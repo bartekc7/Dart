@@ -65,7 +65,8 @@ export function SetupView({
   function start() {
     if (!enoughPlayers(players.length)) return;
     setLastIds(ids);
-    onStart(createGame(players.map((m) => ({ id: m.id, name: m.name })), target));
+    // Gra rusza dopiero, gdy wybrani gracze potwierdzą udział na swoich telefonach.
+    onStart({ ...createGame(players.map((m) => ({ id: m.id, name: m.name })), target), waiting: true });
   }
 
   const validTarget = Number.isInteger(target) && target > 0 && target <= 9999;

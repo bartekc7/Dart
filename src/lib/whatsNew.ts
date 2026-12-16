@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-16-7",
+    date: "16 grudnia",
+    items: [
+      {
+        icon: "✋",
+        title: "Gracze potwierdzają udział w grze",
+        text: "Po „Start” każdy wybrany gracz dostaje na swoim telefonie zaproszenie „✓ Gram / Nie gram”. Gra rusza sama, gdy wszyscy potwierdzą – dopiero wtedy można wpisywać punkty. Gracze bez telefonu są potwierdzeni od razu. Kto odmówi, wypada ze składu; na kogoś, kto nie odpowiada, nie trzeba czekać – usuń go z gry przyciskiem ✕. Rewanż też wymaga potwierdzenia.",
+      },
+    ],
+  },
+  {
     id: "2026-12-16-6",
     date: "16 grudnia",
     items: [

@@ -5,7 +5,8 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { api, ApiError } from "@/lib/api";
 import { FAST_POLL_MS, usePoll } from "@/lib/live/usePoll";
 import type { DuelsMe } from "@/lib/server/duels";
-import type { LiveGame } from "@/lib/server/league";
+import type { GameInvite, LiveGame } from "@/lib/server/league";
+import { GameInviteDialog } from "@/components/live/GameInvite";
 import { InviteCard } from "./InviteCard";
 
 /** Gdy czekam na odpowiedź rywala albo ktoś w lidze gra – szybciej (zmiany widać po 1–2 s). */
@@ -13,7 +14,7 @@ const BUSY_POLL_MS = FAST_POLL_MS;
 /** Gdy nic się nie dzieje: rzadko, żeby nie zużywać limitów serwera i bazy. */
 const IDLE_POLL_MS = 10_000;
 
-type Pulse = DuelsMe & { live?: LiveGame[] | null };
+type Pulse = DuelsMe & { live?: LiveGame[] | null; gameInvite?: GameInvite | null };
 
 const DuelContext = createContext<DuelsMe | null>(null);
 const LiveContext = createContext<{ games: LiveGame[] | null; want: (on: boolean) => void } | null>(null);
@@ -22,7 +23,7 @@ const pollEvery = (d: Pulse | null) => (d?.outgoing || d?.live?.some((g) => !g.f
 
 /**
  * Gry 1 na 1 w tle całej aplikacji: telefon co kilka sekund sprawdza, czy ktoś
- * go zaprasza. Zaproszenie wyskakuje jako okno nad każdym ekranem.
+ * go zaprasza (do 1 na 1 albo do gry ligowej – potwierdzenie udziału). Zaproszenie wyskakuje jako okno nad każdym ekranem.
  * Gdy ekran startowy pokazuje banery gier ligi (useLiveGames), to samo zapytanie
  * przynosi też trwające gry ligi – jedno zapytanie w tle zamiast dwóch.
  */
@@ -37,6 +38,7 @@ export function DuelProvider({ children }: { children: ReactNode }) {
       <LiveContext.Provider value={{ games, want: live.want }}>
         {children}
         {data?.incoming && <IncomingInvite key={data.incoming.id} duel={data.incoming} />}
+        {data?.gameInvite && <GameInviteDialog key={data.gameInvite.id} invite={data.gameInvite} />}
       </LiveContext.Provider>
     </DuelContext.Provider>
   );
