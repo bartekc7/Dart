@@ -142,6 +142,26 @@ export function useVoice(): [boolean, (on: boolean) => void] {
   return [raw === true, (on) => set(on)];
 }
 
+/** Wpisywanie wyników głosem na tym telefonie (Opcje) – domyślnie wyłączone. */
+const VOICE_INPUT_KEY = "dart:voiceInput";
+export function useVoiceInput(): [boolean, (on: boolean) => void] {
+  const [raw, set] = useStored<boolean>(VOICE_INPUT_KEY);
+  return [raw === true, (on) => set(on)];
+}
+
+/** Potwierdzanie serii z głosu także słowem „tak” (obok przycisku) – domyślnie włączone. */
+const VOICE_CONFIRM_KEY = "dart:voiceConfirm";
+export function useVoiceConfirm(): [boolean, (on: boolean) => void] {
+  const [raw, set] = useStored<boolean>(VOICE_CONFIRM_KEY);
+  return [raw !== false, (on) => set(on)];
+}
+
+/**
+ * Gra, w której liczący przełączył się z głosu na wpisywanie ręczne
+ * („⌨️ Ręcznie”). Dotyczy tylko tej gry – następna znowu zaczyna z głosem.
+ */
+export const useVoiceOffGame = () => useStored<string>("dart:voiceOffGame");
+
 /** Jak ten telefon wpisuje punkty w grach 1 na 1 (każdy gracz wybiera u siebie). */
 export const useDuelEntryMode = () => useStored<"sum" | "darts">("dart:duelEntry");
 

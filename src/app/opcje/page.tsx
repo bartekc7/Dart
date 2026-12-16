@@ -4,6 +4,7 @@ import { ThemePicker } from "@/components/ThemePicker";
 import { EntryModePicker } from "@/components/EntryModePicker";
 import { DartInputPicker } from "@/components/DartInputPicker";
 import { VoicePicker } from "@/components/VoicePicker";
+import { VoiceInputPicker } from "@/components/VoiceInputPicker";
 import { WhatsNewLink } from "@/components/WhatsNew";
 import { MyName } from "@/components/league/MyName";
 
@@ -17,6 +18,7 @@ export default function OptionsPage() {
       <MyName />
       <EntryModePicker />
       <DartInputPicker />
+      <VoiceInputPicker />
       <VoicePicker />
       <ThemePicker />
       <InstallGuide />

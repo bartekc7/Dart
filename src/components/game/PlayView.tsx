@@ -30,11 +30,14 @@ import { useEntryMode, usePlayerColors, usePlayerIcons } from "@/components/leag
 import { PlayerDot } from "@/components/ui/PlayerDot";
 import { accentBackground, activeRowStyle } from "@/lib/colors";
 import { useWakeLock } from "@/lib/useWakeLock";
-import { useVoice } from "@/lib/game/storage";
+import { useVoice, useVoiceInput, useVoiceOffGame } from "@/lib/game/storage";
+import { useSpeechSupported } from "@/lib/voice/listen";
+import type { VoiceDart } from "@/lib/game/voice";
 import { say } from "@/lib/speech";
 import { removeLive } from "@/lib/live/publish";
 import { DartPad, NO_DARTS, type PendingDarts, type SavedSeries } from "./DartPad";
 import { Keypad } from "./Keypad";
+import { VoiceEntry } from "./VoiceEntry";
 import { SinceFinish } from "./SinceFinish";
 import { GameClock } from "./GameClock";
 import { useNow } from "@/lib/useNow";
@@ -66,6 +69,12 @@ export function PlayView({
   // Telefon leży przy tablicy: ekran nie gaśnie między seriami.
   useWakeLock();
   const [voice] = useVoice();
+  // Wpisywanie głosem (Opcje); „⌨️ Ręcznie” wyłącza je do końca tej gry.
+  const [voiceInput] = useVoiceInput();
+  const [voiceOffGame, setVoiceOffGame] = useVoiceOffGame();
+  const canListen = useSpeechSupported();
+  const gameKey = game.id ?? "gra";
+  const voiceOn = voiceInput && canListen && voiceOffGame !== gameKey;
   // Rzutki wpisane w bieżącej serii (tryb „każda rzutka osobno”).
   const [pending, setPending] = useState<PendingDarts>(NO_DARTS);
   // Seria zapisana przed chwilą – widoczna w okienkach rzutek do pierwszej rzutki następnego gracza.
@@ -111,6 +120,16 @@ export function PlayView({
     setPending(NO_DARTS);
     setSaved(darts?.length ? { darts, labels: fields?.length === darts.length ? fields : darts.map(dartName), total: score, bust: turn.bust } : null);
     onChange(next);
+  }
+
+  /** Rzutki z głosu (już potwierdzone): dopisane do wpisanych ręcznie; pełna seria od razu się zapisuje. */
+  function voiceDarts(said: VoiceDart[]) {
+    const all = [...pending.darts, ...said.map((d) => d.value)];
+    const labels = [...pending.labels, ...said.map((d) => d.field)];
+    const sum = all.reduce((a, b) => a + b, 0);
+    setSaved(null);
+    if (all.length >= DARTS_PER_TURN || sum >= remaining) submit(sum, all, labels);
+    else setPending({ darts: all, labels });
   }
 
   /** Anuluje grę całkiem: nie trafia do rankingu, znika z podglądu u innych. */
@@ -333,7 +352,36 @@ export function PlayView({
               </button>
             </div>
           </div>
-        ) : mode === "darts" ? (
+        ) : (
+          <>
+            {voiceOn ? (
+              <VoiceEntry
+                key={`${player.id}-${game.turns.length}`}
+                mode={mode}
+                player={player.name}
+                remaining={remaining}
+                pending={darts}
+                onDarts={(said) => {
+                  if (game.turns.length === 0 && firstDartAt === null) setFirstDartAt(Date.now());
+                  voiceDarts(said);
+                }}
+                onScore={(n) => submit(n)}
+                onManual={() => setVoiceOffGame(gameKey)}
+              />
+            ) : (
+              voiceInput &&
+              canListen &&
+              voiceOffGame === gameKey && (
+                <button
+                  type="button"
+                  onClick={() => setVoiceOffGame(null)}
+                  className="mb-2 w-full rounded-xl border border-dashed border-line py-1.5 text-sm font-semibold text-muted active:bg-surface-2"
+                >
+                  🎤 Wróć do wpisywania głosem
+                </button>
+              )
+            )}
+            {mode === "darts" ? (
           // key: nowa seria (także po cofnięciu) zaczyna od pustych rzutek.
           <DartPad
             key={`${game.turns.length}-${padKey}`}
@@ -349,6 +397,8 @@ export function PlayView({
           />
         ) : (
           <Keypad value={input} onChange={setInput} onSubmit={() => submit(Number(input))} remaining={remaining} />
+            )}
+          </>
         )}
       </div>
     </main>
