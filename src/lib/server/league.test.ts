@@ -4,6 +4,7 @@ import { ensureSchema } from "./db";
 import { restoreRemovedResults } from "./repair";
 import { deleteTraining, myTrainings, saveTraining } from "./training";
 import { startTraining, type AimHit } from "../training";
+import { dayOfMonth } from "../game/monthly";
 import {
   addMember,
   hashToken,
@@ -38,6 +39,8 @@ import {
   leagueAchievements,
   setMemberLook,
   takenLooks,
+  leagueMonthCard,
+  leagueMonths,
 } from "./league";
 
 /**
@@ -620,5 +623,35 @@ describe.skipIf(!url)("liga w bazie", () => {
     expect(fresh - old).toBeGreaterThan(50 * 60 * 1000);
     await requireMe(db, tel);
     expect(await seen()).toBe(fresh);
+  });
+
+  it("Gracz i Rozczarowanie miesiąca z historii gier (miesiące w czasie polskim)", async () => {
+    const tel = newDeviceToken();
+    await createLeague(db, tel, "Miesiące", "Ala");
+    const me = await requireMe(db, tel);
+    const ola = await addMember(db, me, "Ola");
+    const ela = await addMember(db, me, "Ela");
+    const players = [me.member.id, ola.id, ela.id];
+    const play = (id: string, turns: number[]) =>
+      saveGame(db, me, { id, target: 101, players, turns: turns.map((s) => ({ scored: s })) });
+    const move = (ids: string[], sql: string) => db.query(`update games set finished_at = ${sql} where id = any($1)`, [ids]);
+    const startOfMonth = "date_trunc('month', now() at time zone 'Europe/Warsaw')";
+
+    // Wcześniej 5 gier: Ala i Ola średnio 50,5 na serię, Ela 50.
+    const old = ["mies-s0", "mies-s1", "mies-s2", "mies-s3", "mies-s4"];
+    for (const id of old) await play(id, [50, 50, 50, 51, 51]);
+    await move(old, `(${startOfMonth} - interval '40 days') at time zone 'Europe/Warsaw'`);
+    // Poprzedni miesiąc: Ala 101 (+100%), Ola 30, 30, 41 (−33%), Ela 50, 20 (−30%).
+    const last = ["mies-n0", "mies-n1", "mies-n2"];
+    for (const id of last) await play(id, [101, 30, 50, 30, 20, 41]);
+    await move(last, `(${startOfMonth} - interval '10 days') at time zone 'Europe/Warsaw'`);
+
+    const months = await leagueMonths(db, me.league.id);
+    expect(months).toHaveLength(2);
+    expect(months[0]).toMatchObject({ done: true, games: 3, best: [me.member.id], worst: [ola.id] });
+    expect((await memberStats(db, me.league.id, me.member.id)).monthTitles).toEqual({ best: [months[0].key], worst: [] });
+    expect((await memberStats(db, me.league.id, ola.id)).monthTitles).toEqual({ best: [], worst: [months[0].key] });
+    const card = await leagueMonthCard(db, me.league.id);
+    expect(card.kind).toBe(dayOfMonth(new Date()) <= 7 ? "done" : "empty");
   });
 });

@@ -86,6 +86,15 @@ export function LeagueStatsView() {
 
       <Records stats={stats} byId={byId} />
 
+      <Link
+        href="/miesiac"
+        className="flex items-center gap-3 rounded-2xl bg-surface px-4 py-3 ring-1 ring-line active:opacity-70"
+      >
+        <span className="text-2xl leading-none">🏆</span>
+        <span className="flex-1 font-semibold">Gracz miesiąca</span>
+        <span className="text-sm text-muted">tabela i archiwum ›</span>
+      </Link>
+
       <HitMap hits={shownHits} games={shownGames}>
         {hitters.length > 0 && (
           <div className="-mx-1 mb-3 mt-2 flex gap-1.5 overflow-x-auto px-1 pb-1" role="group" aria-label="Czyja tarcza">
