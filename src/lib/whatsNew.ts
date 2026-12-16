@@ -21,6 +21,17 @@ export const RELEASES: WhatsNewRelease[] = [
     ],
   },
   {
+    id: "2026-12-16",
+    date: "16 grudnia",
+    items: [
+      {
+        icon: "🍸",
+        title: "Dwa nowe osiągnięcia",
+        text: "„James Bond” za kolejkę pudło, pudło, 7 (0-0-7) i „07 zgłoś się” za pudło, 7, pudło (0-7-0). Liczy się kolejność rzutek i pojedyncze 7. Działają w trybie „każda rzutka osobno” – także dla gier rozegranych wcześniej w tym trybie.",
+      },
+    ],
+  },
+  {
     id: "2026-12-15",
     date: "15 grudnia",
     items: [
