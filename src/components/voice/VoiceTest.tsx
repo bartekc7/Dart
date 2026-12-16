@@ -1,12 +1,36 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fieldLabel } from "@/lib/game/engine";
 import { firstMatch, parseConfirm, parseDarts, parseScore } from "@/lib/game/voice";
-import { listen, useSpeechSupported, type ListenHandle } from "@/lib/voice/listen";
+import { listen, micPermission, onVoiceEvent, useSpeechSupported, type ListenHandle, type VoiceEvent } from "@/lib/voice/listen";
 import { say } from "@/lib/speech";
 
 type Entry = { at: string; mode: string; alts: string[]; result: string; error?: string };
+type Status = "idle" | "starting" | "listening" | "processing";
+
+const STATUS: Record<Status, string> = {
+  idle: "⚪ Gotowy – przytrzymaj przycisk",
+  starting: "🟡 Włączam mikrofon…",
+  listening: "🔴 Słucham…",
+  processing: "🔵 Rozpoznaję…",
+};
+
+const PERMISSION: Record<string, string> = {
+  granted: "zgoda udzielona",
+  denied: "zablokowany",
+  prompt: "zapyta przy pierwszym użyciu",
+};
+
+const ERROR_TEXT: Record<string, string> = {
+  denied: "brak zgody na mikrofon",
+  network: "brak internetu",
+  unsupported: "przeglądarka nie rozpoznaje mowy",
+  early: "puszczono, zanim mikrofon ruszył",
+  other: "inny błąd",
+};
+
+const time = (t: number) => new Date(t).toLocaleTimeString("pl-PL") + "." + String(t % 1000).padStart(3, "0");
 
 /**
  * Strona testowa: przytrzymaj, powiedz serię i zobacz, co dokładnie usłyszał
@@ -20,6 +44,23 @@ export function VoiceTest() {
   const [log, setLog] = useState<Entry[]>([]);
   const [copied, setCopied] = useState(false);
   const h = useRef<ListenHandle | null>(null);
+  const [status, setStatus] = useState<Status>("idle");
+  const [lastError, setLastError] = useState<string | null>(null);
+  const [events, setEvents] = useState<VoiceEvent[]>([]);
+  const [perm, setPerm] = useState("…");
+
+  useEffect(() => {
+    const off = onVoiceEvent((e) => setEvents((l) => [e, ...l].slice(0, 40)));
+    let alive = true;
+    const check = () => micPermission().then((p) => alive && setPerm(p));
+    check();
+    const t = setInterval(check, 3000);
+    return () => {
+      alive = false;
+      off();
+      clearInterval(t);
+    };
+  }, []);
 
   function add(e: Omit<Entry, "at">) {
     setLog((l) => [{ at: new Date().toLocaleTimeString("pl-PL"), ...e }, ...l].slice(0, 30));
@@ -44,16 +85,22 @@ export function VoiceTest() {
   function start(hold: boolean) {
     h.current?.abort();
     setLive("");
+    setStatus("starting");
     h.current = listen({
       continuous: hold,
+      onReady: () => setStatus((st) => (st === "starting" ? "listening" : st)),
       onInterim: (t) => setLive(t),
       onDone: (alts) => {
         setLive(null);
+        setStatus("idle");
         add({ mode, alts, result: understand(alts) });
       },
       onError: (e, detail) => {
         setLive(null);
-        add({ mode, alts: [], result: "błąd", error: `${e}${detail ? ` (${detail})` : ""}` });
+        setStatus("idle");
+        const err = `${ERROR_TEXT[e] ?? e}${detail ? ` (${detail})` : ""}`;
+        setLastError(err);
+        add({ mode, alts: [], result: "błąd", error: err });
       },
     });
   }
@@ -62,16 +109,21 @@ export function VoiceTest() {
   function askTest() {
     say("Potrójne dwadzieścia, pięć, jeden. Zostanie dwa. Zapisać?", () => {
       setLive("");
+      setStatus("starting");
       const handle = listen({
         continuous: false,
+        onReady: () => setStatus((st) => (st === "starting" ? "listening" : st)),
         onInterim: (t) => setLive(t),
         onDone: (alts) => {
           setLive(null);
+          setStatus("idle");
           const a = alts.map(parseConfirm).find((x) => x !== null);
           add({ mode: "pytanie", alts, result: a === true ? "TAK" : a === false ? "NIE" : "ani tak, ani nie" });
         },
         onError: (e, detail) => {
           setLive(null);
+          setStatus("idle");
+          setLastError(`${ERROR_TEXT[e] ?? e}${detail ? ` (${detail})` : ""}`);
           add({ mode: "pytanie", alts: [], result: "błąd – na tym telefonie potwierdzaj dotknięciem", error: `${e}${detail ? ` (${detail})` : ""}` });
         },
       });
@@ -85,7 +137,10 @@ export function VoiceTest() {
       `Dart – test głosu ${new Date().toLocaleString("pl-PL")}`,
       `Przeglądarka: ${navigator.userAgent}`,
       `Aplikacja z ekranu głównego: ${standalone ? "tak" : "nie"}`,
+      `Mikrofon: ${PERMISSION[perm] ?? perm}`,
       ...log.map((e) => `[${e.at}] ${e.mode}: ${e.alts.map((a) => `„${a}”`).join(" / ") || "–"} → ${e.result}${e.error ? ` [${e.error}]` : ""}`),
+      "Zdarzenia mikrofonu:",
+      ...events.map((e) => `${time(e.at)} ${e.name}${e.detail ? ` ${e.detail}` : ""}`),
     ].join("\n");
     try {
       await navigator.clipboard.writeText(text);
@@ -101,7 +156,10 @@ export function VoiceTest() {
       </p>
     );
 
-  const release = () => h.current?.stop();
+  const release = () => {
+    if (status === "listening") setStatus("processing");
+    h.current?.stop();
+  };
 
   return (
     <>
@@ -133,6 +191,12 @@ export function VoiceTest() {
             : "Powiedz „tak”, „dobrze”, „nie” albo „powtórz”."}
       </p>
 
+      <div aria-live="polite" className="rounded-2xl bg-surface px-3 py-2 text-sm ring-1 ring-line">
+        <p className="text-base font-semibold">{STATUS[status]}</p>
+        <p className="text-muted">Mikrofon: {PERMISSION[perm] ?? perm}</p>
+        {lastError && <p className="text-red">Ostatni błąd: {lastError}</p>}
+      </div>
+
       <button
         type="button"
         onPointerDown={(e) => {
@@ -149,7 +213,9 @@ export function VoiceTest() {
           live !== null ? "bg-red ring-4 ring-red/40" : "bg-green active:scale-95"
         }`}
       >
-        <span className="text-xl font-bold">{live !== null ? "🎤 Słucham… puść, gdy skończysz" : "🎤 Przytrzymaj i mów"}</span>
+        <span className="text-xl font-bold">
+          {status === "starting" ? "🎤 Włączam mikrofon…" : live !== null ? "🎤 Słucham… puść, gdy skończysz" : "🎤 Przytrzymaj i mów"}
+        </span>
         <span className="max-w-full truncate text-sm opacity-90">{live || " "}</span>
       </button>
       <div className="grid grid-cols-2 gap-2">
@@ -186,6 +252,20 @@ export function VoiceTest() {
           </button>
         )}
       </section>
+
+      {events.length > 0 && (
+        <details className="rounded-2xl bg-surface px-3 py-2 text-sm ring-1 ring-line">
+          <summary className="font-semibold">Zdarzenia mikrofonu ({events.length})</summary>
+          <ol className="mt-1 font-mono text-xs">
+            {events.map((e, i) => (
+              <li key={i} className={e.name === "error" ? "text-red" : "text-muted"}>
+                {time(e.at)} {e.name}
+                {e.detail ? ` ${e.detail}` : ""}
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
     </>
   );
 }

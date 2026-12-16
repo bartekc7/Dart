@@ -44,7 +44,7 @@ export interface Understood {
 
 type Phase =
   | { p: "idle" }
-  | { p: "listening"; text: string; hold: boolean }
+  | { p: "listening"; text: string; hold: boolean; ready: boolean }
   | { p: "confirm"; heard: string; choice: VoiceChoice }
   | { p: "choose"; heard: string; choices: VoiceChoice[]; note?: string }
   | { p: "unknown"; heard: string }
@@ -52,9 +52,11 @@ type Phase =
 
 const ERRORS: Record<ListenError, string> = {
   denied:
-    "Brak dostępu do mikrofonu. iPhone: Ustawienia › Aplikacje › Safari › Mikrofon (oraz włączone Dyktowanie). Android: kłódka przy adresie › Mikrofon › Zezwól.",
+    "Brak dostępu do mikrofonu. iPhone: „aA” przy adresie › Ustawienia witryny › Mikrofon › Pozwól, a także Ustawienia › Aplikacje › Safari › Mikrofon (oraz włączone Dyktowanie). Android: kłódka przy adresie › Mikrofon › Zezwól.",
   network: "Brak internetu – rozpoznawanie mowy go potrzebuje. Wpisz ręcznie.",
   unsupported: "Ta przeglądarka nie rozpoznaje mowy. Na iPhonie użyj Safari, na Androidzie Chrome.",
+  early:
+    "Mów, gdy przycisk zrobi się czerwony z napisem „Słucham…”, i trzymaj go do końca. Jeśli wyskoczyło pytanie o mikrofon – po zgodzie przytrzymaj jeszcze raz.",
   other: "Mikrofon nie zadziałał. Spróbuj jeszcze raz albo wpisz ręcznie.",
 };
 
@@ -131,9 +133,10 @@ export function VoiceEntry({ who, example, understand, onManual }: EntryProps) {
     stopSaying();
     handle.current?.abort();
     vibrate(15);
-    setPhase({ p: "listening", text: "", hold });
+    setPhase({ p: "listening", text: "", hold, ready: false });
     handle.current = listen({
       continuous: hold,
+      onReady: () => setPhase((ph) => (ph.p === "listening" ? { ...ph, ready: true } : ph)),
       onInterim: (text) => setPhase((ph) => (ph.p === "listening" ? { ...ph, text } : ph)),
       onDone: (alts) => {
         handle.current = null;
@@ -226,7 +229,9 @@ export function VoiceEntry({ who, example, understand, onManual }: EntryProps) {
           }`}
         >
           {listening ? (
-            <span className="max-w-full truncate text-base font-bold">🎤 {phase.text || "Słucham… puść, gdy skończysz"}</span>
+            <span className="max-w-full truncate text-base font-bold">
+              🎤 {phase.text || (phase.ready ? "Słucham… puść, gdy skończysz" : "Włączam mikrofon…")}
+            </span>
           ) : (
             <span className="whitespace-nowrap text-lg font-bold max-[380px]:text-base">🎤 Przytrzymaj i mów</span>
           )}
@@ -314,11 +319,11 @@ export function VoiceEntry({ who, example, understand, onManual }: EntryProps) {
             )}
             {phase.p === "error" && (
               <>
-                <p className="text-lg font-semibold">Nie mogę słuchać</p>
+                <p className="text-lg font-semibold">{phase.error === "early" ? "Przytrzymaj trochę dłużej" : "Nie mogę słuchać"}</p>
                 <p className="mt-2 text-muted">{ERRORS[phase.error]}</p>
                 {phase.detail && <p className="mt-1 text-xs text-muted">({phase.detail})</p>}
                 <button type="button" onClick={close} className="mt-4 min-h-14 w-full rounded-2xl bg-surface text-lg font-semibold ring-1 ring-line">
-                  OK, wpiszę ręcznie
+                  {phase.error === "early" ? "OK" : "OK, wpiszę ręcznie"}
                 </button>
               </>
             )}
