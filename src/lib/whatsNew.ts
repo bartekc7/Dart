@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-16-3",
+    date: "16 grudnia",
+    items: [
+      {
+        icon: "🎤",
+        title: "Wyniki głosem (próbnie)",
+        text: "Na telefonie, który liczy grę, możesz podawać serie głosem: przytrzymaj „🎤 Przytrzymaj i mów”, powiedz np. „dwa, tripple osiem, double dziewiętnaście” i puść. Aplikacja pyta, czy dobrze usłyszała, i zapisuje dopiero po „Tak”. Klawiatura zostaje, a „⌨️ Ręcznie” wyłącza głos do końca gry. Włączasz w Opcjach › Wpisywanie głosem; tam też „Sprawdź, jak cię słyszę”.",
+      },
+    ],
+  },
+  {
     id: "2026-12-16-2",
     date: "16 grudnia",
     items: [
