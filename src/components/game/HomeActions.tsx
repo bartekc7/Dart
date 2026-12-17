@@ -82,12 +82,12 @@ export function HomeActions() {
  */
 function TrainingButton() {
   const [training] = useStoredTraining();
-  // Trening rozpoczęty na innym urządzeniu gracza też pokazuje „Wróć do treningu”.
+  // Trening rozpoczęty na innym urządzeniu gracza też pokazuje „Wznów trening”.
   useTrainingSync(false);
   return (
     <div className="grid grid-cols-2 gap-2">
       <ButtonLink href="/trening" variant="secondary" className="min-h-12 px-2 text-base">
-        🎯 {training ? "Wróć do treningu" : "Trening solo"}
+        🎯 {training ? "Wznów trening" : "Trening solo"}
       </ButtonLink>
       <DuelButton className="px-2" />
     </div>

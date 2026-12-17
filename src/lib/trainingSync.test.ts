@@ -12,7 +12,7 @@ const srv = (id: string, rev: number, s: TrainingState): ServerTraining => ({ id
 const clean = (id: string, rev: number, s: TrainingState): StoredTraining => ({ id, state: s, base: { id, rev }, dirty: false });
 
 describe("synchronizacja treningu w toku", () => {
-  it("urządzenie bez treningu bierze trening z serwera (Wróć do treningu na komputerze)", () => {
+  it("urządzenie bez treningu bierze trening z serwera (Wznów trening na komputerze)", () => {
     expect(reconcile(null, srv("a", 3, aim(2)))).toEqual({ kind: "set", value: clean("a", 3, aim(2)) });
     expect(reconcile(null, null)).toEqual({ kind: "none" });
   });
