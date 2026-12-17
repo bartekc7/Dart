@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-17",
+    date: "17 grudnia",
+    items: [
+      {
+        icon: "👀",
+        title: "Znak gracza w podglądzie gry",
+        text: "W podglądzie gry na żywo obok „Rzuca …” widać teraz ikonkę albo kolor gracza, który rzuca – od razu wiadomo, kogo kolej.",
+      },
+    ],
+  },
+  {
     id: "2026-12-16-7",
     date: "16 grudnia",
     items: [

@@ -80,6 +80,22 @@ function lastThrow(state: GameState) {
   return { text: `${who}: ${t.darts && t.darts.length > 1 ? shown : `+${shown}`}`, bust: false };
 }
 
+/**
+ * Znak gracza na belce „Rzuca…”: jego ikonka albo kropka w jego kolorze na
+ * jasnym kółku (tło belki ma kolor gracza, więc sama kropka by znikła).
+ */
+function BannerMark({ color, icon }: { color: string; icon: string | null }) {
+  return (
+    <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-white/90 shadow">
+      {icon ? (
+        <span className="text-2xl leading-none">{icon}</span>
+      ) : (
+        <span className="size-4 rounded-full" style={{ backgroundColor: color }} />
+      )}
+    </span>
+  );
+}
+
 function Playing({ game, myId }: { game: LiveGame; myId: string }) {
   const { state } = game;
   const player = currentPlayer(state);
@@ -102,13 +118,14 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
         className="rounded-3xl px-4 py-4 text-center text-white"
         style={player ? accentBackground(colorOf(player.id)) : undefined}
       >
-        <p className="text-lg">
+        <p className="flex items-center justify-center gap-2 text-lg">
+          {player && <BannerMark color={colorOf(player.id)} icon={iconOf(player.id)} />}
           {mine ? (
-            <strong className="text-2xl">🎯 Twoja kolej!</strong>
+            <strong className="text-2xl">Twoja kolej!</strong>
           ) : (
-            <>
+            <span className="min-w-0 truncate">
               Rzuca <strong>{player?.name}</strong>
-            </>
+            </span>
           )}
         </p>
         <GameClock start={gameStart(state)} className="mt-1 text-3xl leading-none" />
