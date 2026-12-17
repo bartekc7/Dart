@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { useInactiveIds, usePlayerColors, usePlayerIcons } from "@/components/league/LeagueProvider";
 import { PlayerDot } from "@/components/ui/PlayerDot";
-import type { RankingRow } from "@/lib/game/history";
+import { RANKING_GAMES, type RankingRow } from "@/lib/game/history";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
 
@@ -17,6 +18,7 @@ export function Ranking({ rows, games, myId }: { rows: RankingRow[]; games: numb
   const iconOf = usePlayerIcons();
   const inactive = useInactiveIds();
   const router = useRouter();
+  const [info, setInfo] = useState(false);
   if (rows.length === 0) {
     return (
       <p className="rounded-2xl border border-dashed border-line p-4 text-center text-sm text-muted">
@@ -27,15 +29,30 @@ export function Ranking({ rows, games, myId }: { rows: RankingRow[]; games: numb
 
   return (
     <section aria-labelledby="ranking-title">
-      <div className="mb-2 flex items-baseline justify-between">
-        <h2 id="ranking-title" className="text-sm font-semibold uppercase tracking-wider text-muted">
-          Ranking
-        </h2>
-        <p className="text-xs text-muted">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="flex items-center gap-2">
+          <h2 id="ranking-title" className="text-sm font-semibold uppercase tracking-wider text-muted">
+            Ranking
+          </h2>
+          <button
+            type="button"
+            onClick={() => setInfo((v) => !v)}
+            aria-expanded={info}
+            aria-controls="ranking-info"
+            aria-label="Jak liczymy ranking?"
+            className={`flex size-6 items-center justify-center rounded-full font-serif text-sm font-bold italic ring-1 ring-line ${
+              info ? "bg-ink text-board" : "bg-surface text-muted"
+            }`}
+          >
+            i
+          </button>
+        </span>
+        <p className="text-right text-xs text-muted">
           Dotknij gracza po statystyki ·{" "}
           {games === 1 ? "z ostatniej gry" : `z ostatnich ${games} gier`}
         </p>
       </div>
+      {info && <RankingInfo />}
       <table className="w-full table-fixed border-separate border-spacing-y-1.5 text-left">
         <thead className="text-xs text-muted">
           <tr>
@@ -108,6 +125,37 @@ export function Ranking({ rows, games, myId }: { rows: RankingRow[]; games: numb
         </Link>
       </div>
     </section>
+  );
+}
+
+/** Zasady rankingu po ludzku – rozwijane ikonką „i” przy nagłówku. */
+function RankingInfo() {
+  return (
+    <div id="ranking-info" className="mb-2 rounded-xl bg-surface-2 p-3 text-sm leading-snug">
+      <p className="mb-1.5 font-bold">Jak liczymy ranking?</p>
+      <ul className="flex list-disc flex-col gap-1 pl-4 text-muted">
+        <li>
+          Liczy się <b className="text-ink">{RANKING_GAMES} ostatnich gier ligi</b>. Gry 1 na 1 i treningi się nie
+          liczą.
+        </li>
+        <li>
+          W każdej grze miejsca zajmuje się w kolejności schodzenia do zera. Kto nie zszedł, jest za nimi – wyżej ten,
+          komu zostało mniej punktów.
+        </li>
+        <li>
+          Kolejność w rankingu ustala <b className="text-ink">średnie miejsce</b> – im mniejsze, tym lepiej. Przy
+          równym wyżej jest ten, kto ma więcej wygranych, a potem więcej gier.
+        </li>
+        <li>
+          Przykład: miejsca 1., 3. i 2. dają średnio 2,0. Dlatego ktoś po jednej wygranej (średnio 1,0) może być na
+          samej górze.
+        </li>
+        <li>
+          Nie ma znaczenia, do ilu gracie ani ile osób gra. ▲/▼ to zmiana pozycji po ostatniej grze, a wyszarzeni to
+          nieaktywni gracze.
+        </li>
+      </ul>
+    </div>
   );
 }
 

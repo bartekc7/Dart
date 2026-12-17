@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-17-4",
+    date: "17 grudnia",
+    items: [
+      {
+        icon: "ℹ️",
+        title: "Zasady rankingu pod ikonką „i”",
+        text: "Przy nagłówku „Ranking” jest teraz mała ikonka „i”. Dotknij jej, a zobaczysz krótko, jak liczymy ranking: które gry się liczą, co znaczy średnie miejsce i strzałki ▲/▼ – z przykładem.",
+      },
+    ],
+  },
+  {
     id: "2026-12-17-3",
     date: "17 grudnia",
     items: [
