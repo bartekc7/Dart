@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-17-3",
+    date: "17 grudnia",
+    items: [
+      {
+        icon: "🔍",
+        title: "Sprawdź swoje serie w podglądzie gry",
+        text: "W podglądzie gry na żywo pod listą graczy widać teraz „Twoje serie” – każdą rzutkę i ile zostało po serii, więc łatwo sprawdzić, czy dobrze Ci wpisano. Świeżo wpisana seria świeci przez chwilę na zielono, a przełącznik „Wszystkie” pokazuje serie wszystkich graczy. Z górnej belki zniknęła za to linijka z ostatnią serią – zostało to, co najważniejsze: ile zostało i w co rzucić.",
+      },
+    ],
+  },
+  {
     id: "2026-12-17-2",
     date: "17 grudnia",
     items: [

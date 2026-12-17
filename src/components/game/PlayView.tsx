@@ -45,8 +45,6 @@ const MEDALS = ["🥇", "🥈", "🥉"];
 /** Do komunikatu głosowego: „kończy na drugim miejscu”. */
 const ORDINALS = ["pierwszym", "drugim", "trzecim", "czwartym", "piątym", "szóstym", "siódmym", "ósmym", "dziewiątym", "dziesiątym"];
 
-type Feedback = { text: string; bust: boolean } | null;
-
 export function PlayView({
   game,
   onChange,
@@ -58,7 +56,6 @@ export function PlayView({
   earned?: Record<string, Achievement[]> | null;
 }) {
   const [input, setInput] = useState("");
-  const [feedback, setFeedback] = useState<Feedback>(null);
   const mode = useEntryMode();
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -90,14 +87,6 @@ export function PlayView({
     const next = applyTurn(game, score, darts, fields, { startedAt: firstDartAt ?? undefined });
     const turn = next.turns.at(-1)!;
     const place = placeOf(next, player.id);
-    const shown = darts && darts.length > 1 ? `${formatTurnDarts(darts, fields)} = ${score}` : String(score);
-    setFeedback(
-      turn.bust
-        ? { text: `${player.name}: ${shown} – za dużo, nie liczy się`, bust: true }
-        : place
-          ? { text: `${player.name} kończy na ${place}. miejscu! 🎯`, bust: false }
-          : { text: `${player.name}: ${darts && darts.length > 1 ? shown : `+${shown}`}, zostało ${remainingFor(next, player.id)}`, bust: false },
-    );
     if (voice) {
       const nextPlayer = currentPlayer(next);
       const first = turn.bust
@@ -151,22 +140,18 @@ export function PlayView({
     setSaved(null);
     vibrate(15);
     if (darts.length) {
-      setFeedback({ text: `Cofnięto rzutkę ${pending.labels.at(-1)}`, bust: false });
       setPending({ darts: darts.slice(0, -1), labels: pending.labels.slice(0, -1) });
       return;
     }
     const last = game.turns.at(-1);
     if (!last) return;
-    const who = game.players.find((p) => p.id === last.playerId)?.name;
     if (mode === "darts" && last.darts && last.darts.length > 1) {
       // Cofnięta pierwsza seria wraca z rzutkami – początek gry zostaje ten sam.
       if (game.turns.length === 1) setFirstDartAt(game.startedAt ?? null);
       const labels = last.fields?.length === last.darts.length ? last.fields : last.darts.map(dartName);
       setPending({ darts: last.darts.slice(0, -1), labels: labels.slice(0, -1) });
-      setFeedback({ text: `Cofnięto rzutkę ${labels.at(-1)} (${who})`, bust: false });
     } else {
       setPending(NO_DARTS);
-      setFeedback({ text: `Cofnięto serię: ${who} ${last.scored}`, bust: false });
     }
     onChange(undoLastTurn(game));
   }
@@ -210,16 +195,8 @@ export function PlayView({
             {formatCheckout(hint)}
           </p>
         ) : (
-          !feedback && (
-            <p className="mt-1 text-sm uppercase tracking-wider opacity-90">
-              zostało · gra do {game.settings.target}
-            </p>
-          )
-        )}
-        {feedback && (
-          <p role="status" className="mx-auto mt-1 w-fit rounded-full bg-black/25 px-3 py-0.5 text-sm font-medium">
-            {feedback.bust ? "✋ " : feedback.text.endsWith("🎯") ? "" : feedback.text.startsWith("Cofnięto") ? "↶ " : "✓ "}
-            {feedback.text}
+          <p className="mt-1 text-sm uppercase tracking-wider opacity-90">
+            zostało · gra do {game.settings.target}
           </p>
         )}
       </section>
