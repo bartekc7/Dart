@@ -8,13 +8,12 @@ import { PlayerDot } from "@/components/ui/PlayerDot";
 import { accentBackground, activeRowStyle } from "@/lib/colors";
 import { LoadError, Loading } from "@/components/league/StatusScreens";
 import { Button, ButtonLink } from "@/components/ui/Button";
-import { checkout, currentPlayer, finishedAt, finishOrder, formatCheckout, formatTurnDarts, gameDuration, formatDuration, gameStart, placeOf, remainingFor, standings } from "@/lib/game/engine";
+import { checkout, currentPlayer, finishedAt, finishOrder, formatCheckout, gameDuration, formatDuration, gameStart, placeOf, remainingFor, standings } from "@/lib/game/engine";
 import { SinceFinish } from "@/components/game/SinceFinish";
 import { GameClock } from "@/components/game/GameClock";
 import { useNow } from "@/lib/useNow";
 import { useWakeLockWhileChanging } from "@/lib/useWakeLock";
 import { useSeenFinished } from "@/lib/game/storage";
-import type { GameState } from "@/lib/game/types";
 import { FAST_POLL_MS, IDLE_POLL_MS, usePoll } from "@/lib/live/usePoll";
 import type { LiveGame } from "@/lib/server/league";
 import { AchievementToasts } from "@/components/achievements/AchievementToasts";
@@ -24,6 +23,7 @@ import { AchCount } from "@/components/achievements/AchBadge";
 import { removeLive } from "@/lib/live/publish";
 import { isCollecting, lobbyStatus } from "@/lib/live/lobby";
 import { LobbyPlayers } from "./LobbyPlayers";
+import { SeriesList } from "./SeriesList";
 import { answerGame, GameInviteCard } from "./GameInvite";
 import { FormError } from "@/components/ui/Field";
 import type { ApiError } from "@/lib/api";
@@ -68,18 +68,6 @@ function Gone({ text }: { text: string }) {
   );
 }
 
-function lastThrow(state: GameState) {
-  const t = state.turns.at(-1);
-  if (!t) return null;
-  const who = state.players.find((p) => p.id === t.playerId)?.name;
-  const shown = t.darts && t.darts.length > 1 ? `${formatTurnDarts(t.darts, t.fields)} = ${t.scored}` : String(t.scored);
-  if (t.bust) return { text: `${who}: ${shown} – za dużo, nie liczy się`, bust: true };
-  const place = placeOf(state, t.playerId);
-  if (place && remainingFor(state, t.playerId) === 0)
-    return { text: `${who} kończy na ${place}. miejscu! 🎯`, bust: false };
-  return { text: `${who}: ${t.darts && t.darts.length > 1 ? shown : `+${shown}`}`, bust: false };
-}
-
 /**
  * Znak gracza na belce „Rzuca…”: jego ikonka albo kropka w jego kolorze na
  * jasnym kółku (tło belki ma kolor gracza, więc sama kropka by znikła).
@@ -100,7 +88,6 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
   const { state } = game;
   const player = currentPlayer(state);
   const mine = player?.id === myId;
-  const last = lastThrow(state);
   const colorOf = usePlayerColors();
   const iconOf = usePlayerIcons();
   const hint = player ? checkout(remainingFor(state, player.id)) : null;
@@ -141,13 +128,6 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
         <p className="text-sm uppercase tracking-wider opacity-90">
           zostało · gra do {state.settings.target}
         </p>
-        {last && (
-          <p
-            className="mx-auto mt-2 w-fit rounded-full bg-black/25 px-3 py-0.5 text-sm font-medium"
-          >
-            Ostatnio: {last.text}
-          </p>
-        )}
       </section>
 
       <ol aria-label="Wyniki" className="flex flex-col gap-1.5">
@@ -183,6 +163,8 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
           );
         })}
       </ol>
+
+      <SeriesList state={state} myId={myId} colorOf={colorOf} iconOf={iconOf} />
 
       <AchievementToasts
         earned={earned}
