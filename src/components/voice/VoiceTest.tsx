@@ -27,6 +27,7 @@ const ERROR_TEXT: Record<string, string> = {
   network: "brak internetu",
   unsupported: "przeglądarka nie rozpoznaje mowy",
   early: "puszczono, zanim mikrofon ruszył",
+  deaf: "iOS wyciszył mikrofon – zamknij Safari całkiem i otwórz ponownie",
   other: "inny błąd",
 };
 
