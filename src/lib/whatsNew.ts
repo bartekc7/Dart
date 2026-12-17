@@ -203,7 +203,7 @@ export const RELEASES: WhatsNewRelease[] = [
       {
         icon: "🔄",
         title: "Trening na każdym Twoim urządzeniu",
-        text: "Zaczęty trening widać teraz także na Twoim drugim urządzeniu (np. telefon i komputer) – „Wróć do treningu” pozwala go tam dokończyć. Bez internetu trening działa jak dotąd i dogra się później. Gdy rzucisz na obu naraz, aplikacja zapyta, którą wersję zachować.",
+        text: "Zaczęty trening widać teraz także na Twoim drugim urządzeniu (np. telefon i komputer) – „Wznów trening” pozwala go tam dokończyć. Bez internetu trening działa jak dotąd i dogra się później. Gdy rzucisz na obu naraz, aplikacja zapyta, którą wersję zachować.",
       },
     ],
   },
@@ -236,7 +236,7 @@ export const RELEASES: WhatsNewRelease[] = [
       {
         icon: "⏸",
         title: "Przerwa w treningu",
-        text: "W treningu jest teraz strzałka ‹ – wychodzi na start, a trening czeka. Wracasz przyciskiem „Wróć do treningu”. ✕ nadal przerywa trening bez zapisu.",
+        text: "W treningu jest teraz strzałka ‹ – wychodzi na start, a trening czeka. Wracasz przyciskiem „Wznów trening”. ✕ nadal przerywa trening bez zapisu.",
       },
       {
         icon: "📶",
