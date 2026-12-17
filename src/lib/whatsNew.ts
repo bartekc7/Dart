@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-17-2",
+    date: "17 grudnia",
+    items: [
+      {
+        icon: "🏷️",
+        title: "Pełne nazwy w rankingu",
+        text: "Ranking zajmuje mniej miejsca na numer i liczby, więc nazwy graczy mieszczą się w całości – a bardzo długa przechodzi do drugiej linii zamiast urywać się na „…”. Nowe nazwy mogą mieć najwyżej 15 znaków (dotychczasowe zostają bez zmian).",
+      },
+    ],
+  },
+  {
     id: "2026-12-17",
     date: "17 grudnia",
     items: [

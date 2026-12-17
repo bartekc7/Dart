@@ -9,6 +9,7 @@ import { playerColor } from "@/lib/colors";
 import { looksOf, parseLook, suggestedLook, type LookKey } from "@/lib/looks";
 import type { Member } from "@/lib/server/league";
 import { useLeague } from "./LeagueProvider";
+import { MAX_NAME } from "@/lib/names";
 
 /** Dodanie gracza bez telefonu (np. gościa). Każdy członek ligi może dodać. */
 export function AddMemberForm({ onAdded }: { onAdded?: (m: Member) => void }) {
@@ -59,7 +60,7 @@ export function AddMemberForm({ onAdded }: { onAdded?: (m: Member) => void }) {
         </button>
         <input
           value={name}
-          onChange={(e) => setName(e.target.value.slice(0, 20))}
+          onChange={(e) => setName(e.target.value.slice(0, MAX_NAME))}
           placeholder="Imię gracza"
           aria-label="Imię nowego gracza"
           autoComplete="off"

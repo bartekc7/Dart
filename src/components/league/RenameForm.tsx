@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { lookKey, looksOf } from "@/lib/looks";
 import type { Member } from "@/lib/server/league";
 import { useLeague } from "./LeagueProvider";
+import { MAX_NAME } from "@/lib/names";
 
 /** Zmiana nazwy i znaku gracza (kolor albo ikonka): Zapisz i Anuluj. */
 export function RenameForm({ member, onDone }: { member: Member; onDone: () => void }) {
@@ -45,10 +46,11 @@ export function RenameForm({ member, onDone }: { member: Member; onDone: () => v
       <input
         value={name}
         onChange={(e) => {
-          setName(e.target.value.slice(0, 20));
+          setName(e.target.value);
           setError(null);
         }}
-                aria-label="Nowa nazwa"
+        maxLength={MAX_NAME}
+        aria-label="Nowa nazwa"
         autoComplete="off"
         enterKeyHint="done"
         className="min-h-14 w-full min-w-0 rounded-2xl bg-surface-2 px-4 text-lg ring-2 ring-cream outline-none placeholder:text-muted"

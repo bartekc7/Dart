@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import { suggestedLook, type LookKey } from "@/lib/looks";
 import { useLeague } from "./LeagueProvider";
 import { Loading } from "./StatusScreens";
+import { MAX_NAME } from "@/lib/names";
 
 type Invite = { leagueName: string; memberName: string | null; otherLeague: string | null; taken?: LookKey[] };
 
@@ -74,7 +75,7 @@ export function JoinLeague({ code }: { code: string }) {
         label="Twoja nazwa"
         placeholder="np. Ania"
         value={name}
-        maxLength={20}
+        maxLength={MAX_NAME}
         onChange={(e) => setName(e.target.value)}
         autoFocus
       />
