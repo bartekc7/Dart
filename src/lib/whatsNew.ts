@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-17-5",
+    date: "17 grudnia",
+    items: [
+      {
+        icon: "🐓",
+        title: "Weselsze ładowanie",
+        text: "Zamiast kręcącego się kółka, gdy aplikacja coś wczytuje, Twoja ikonka przeskakuje nad lecącą rzutką. Kto nie ma ikonki, zobaczy uciekającego koguta.",
+      },
+    ],
+  },
+  {
     id: "2026-12-17-4",
     date: "17 grudnia",
     items: [
