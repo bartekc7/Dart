@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { MAX_NAME } from "../names";
 import { applyTurn, createGame, endGame, enoughPlayers, gameDuration, gameEnd, gameStart, isGameOver, MIN_PLAYERS, standings } from "../game/engine";
 import { computeForm, formGame, type FormGame, type PlayerForm } from "../game/form";
 import { rankingWithTrend, RANKING_GAMES, type GameRecord, type RankingRow } from "../game/history";
@@ -52,7 +53,7 @@ export interface Me {
   member: Member;
 }
 
-export const MAX_NAME = 20;
+export { MAX_NAME };
 export const MAX_LEAGUE_NAME = 40;
 const CLAIM_TTL_HOURS = 48;
 

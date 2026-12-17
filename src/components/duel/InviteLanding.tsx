@@ -10,6 +10,7 @@ import { api, ApiError } from "@/lib/api";
 import type { DuelProfile } from "@/lib/duel";
 import type { LookKey } from "@/lib/looks";
 import { DuelIcon } from "@/components/ui/DuelIcon";
+import { MAX_NAME } from "@/lib/names";
 
 type Preview =
   | { valid: false; profile: DuelProfile | null }
@@ -71,7 +72,7 @@ export function InviteLanding({ code }: { code: string }) {
         <p className="text-center text-muted">Grasz jako {preview.profile.name}.</p>
       ) : (
         <>
-          <Field label="Jak się nazywasz?" placeholder="np. Marek" value={name} maxLength={20} onChange={(e) => setName(e.target.value)} autoFocus />
+          <Field label="Jak się nazywasz?" placeholder="np. Marek" value={name} maxLength={MAX_NAME} onChange={(e) => setName(e.target.value)} autoFocus />
           <div className="flex flex-col gap-2">
             <span className="text-sm font-semibold uppercase tracking-wider text-muted">Twój znak</span>
             <LookPicker value={look} onChange={setLook} taken={[]} />

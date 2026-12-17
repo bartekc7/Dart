@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import type { LookKey } from "@/lib/looks";
 import { LookSection } from "./JoinLeague";
 import { useLeague } from "./LeagueProvider";
+import { MAX_NAME } from "@/lib/names";
 
 export function CreateLeagueForm() {
   const router = useRouter();
@@ -47,7 +48,7 @@ export function CreateLeagueForm() {
         label="Twoja nazwa"
         placeholder="np. Bartek"
         value={playerName}
-        maxLength={20}
+        maxLength={MAX_NAME}
         onChange={(e) => setPlayerName(e.target.value)}
       />
       <LookSection value={look} taken={[]} onChange={setLook} />
