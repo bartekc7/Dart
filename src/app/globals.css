@@ -169,13 +169,14 @@ button:active:not(:disabled) {
 
 /*
  * Ładowanie (components/league/StatusScreens › Loading): ikonka gracza
- * przeskakuje nad lecącą rzutką. Pętla 1,2 s; rzutka przelatuje w 60% pętli,
+ * przeskakuje nad lecącą rzutką. Elementy świąteczne (śnieg, zaspa, bałwan,
+ * czapka) są ukryte poza motywem świątecznym – patrz niżej. Pętla 1,2 s; rzutka przelatuje w 60% pętli,
  * skok zgrany tak, żeby ikonka była w powietrzu, gdy rzutka jest pod nią.
  */
 .ld {
   position: relative;
-  width: 170px;
-  height: 120px;
+  width: 190px;
+  height: 140px;
   overflow: hidden;
 }
 .ld-ground {
@@ -187,19 +188,19 @@ button:active:not(:disabled) {
 }
 .ld-runner {
   position: absolute;
-  left: 34px;
+  left: 40px;
   bottom: 16px;
-  font-size: 38px;
+  font-size: 50px;
   line-height: 1;
   transform-origin: 50% 100%;
   animation: ld-jump 1.2s cubic-bezier(0.3, 0.7, 0.4, 1) infinite;
 }
 .ld-shadow {
   position: absolute;
-  left: 38px;
+  left: 44px;
   bottom: 10px;
-  width: 34px;
-  height: 6px;
+  width: 46px;
+  height: 7px;
   border-radius: 50%;
   background: var(--color-ink);
   opacity: 0.18;
@@ -208,14 +209,14 @@ button:active:not(:disabled) {
 .ld-dart {
   position: absolute;
   left: 0;
-  bottom: 26px;
+  bottom: 30px;
   width: 56px;
   height: 19px;
   animation: ld-fly 1.2s linear infinite;
 }
 @keyframes ld-fly {
   0% {
-    transform: translateX(190px) scaleX(-1);
+    transform: translateX(210px) scaleX(-1);
   }
   60%,
   100% {
@@ -231,7 +232,7 @@ button:active:not(:disabled) {
     transform: translateY(0) scale(1.14, 0.84);
   }
   44% {
-    transform: translateY(-58px) scale(0.95, 1.06) rotate(-8deg);
+    transform: translateY(-66px) scale(0.95, 1.06) rotate(-8deg);
   }
   66% {
     transform: translateY(0) scale(1.1, 0.9);
@@ -270,5 +271,365 @@ button:active:not(:disabled) {
   }
   .ld {
     animation: ld-pulse 2s ease-in-out infinite;
+  }
+}
+
+/*
+ * ===== Motyw świąteczny „Choinka” (lib/festive.ts) =====
+ * Włączany atrybutem <html data-festive> (1.12–6.01, czas polski; wyłącznik w Opcjach).
+ * Zielonkawe tła, czerwony przycisk ze złotym brzegiem, kropki śniegu w tle,
+ * czapka Mikołaja na logo i ikonce w ładowaniu, bałwan w ładowaniu, padający śnieg
+ * przy czekaniu na graczy i na wynikach. Kolejność reguł ma znaczenie: jasne warianty
+ * (wyższa szczegółowość) są po ciemnym.
+ */
+:root {
+  --snow: #ffffff;
+  --drift: #eef3f7;
+  --drift-edge: transparent;
+  --sm-fill: #f7f9fb;
+  --sm-edge: #c9d3dc;
+  --festive-dots: rgb(255 255 255 / 0.06);
+}
+:root[data-festive] {
+  --c-board: #0b1712;
+  --c-surface: #11241b;
+  --c-surface-2: #183126;
+  --c-line: #274636;
+  --c-muted: #a8b8ad;
+  --c-red: #c62a38;
+  --c-red-deep: #9c1f2b;
+  --c-green: #2fae62;
+  --c-cream: #f0c75e;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --snow: #8fa6bf;
+    --drift: #ffffff;
+    --drift-edge: #cfc5ae;
+    --sm-fill: #ffffff;
+    --sm-edge: #b9c4cf;
+    --festive-dots: rgb(24 110 66 / 0.07);
+  }
+  :root[data-festive]:not([data-theme="dark"]) {
+    --c-board: #f3f2e8;
+    --c-surface: #ffffff;
+    --c-surface-2: #e6eee5;
+    --c-line: #c9dacb;
+    --c-muted: #56655b;
+    --c-red: #c62a38;
+    --c-red-deep: #9c1f2b;
+    --c-green: #187a43;
+    --c-cream: #26302b;
+  }
+}
+:root[data-theme="light"] {
+  --snow: #8fa6bf;
+  --drift: #ffffff;
+  --drift-edge: #cfc5ae;
+  --sm-fill: #ffffff;
+  --sm-edge: #b9c4cf;
+  --festive-dots: rgb(24 110 66 / 0.07);
+}
+:root[data-festive][data-theme="light"] {
+  --c-board: #f3f2e8;
+  --c-surface: #ffffff;
+  --c-surface-2: #e6eee5;
+  --c-line: #c9dacb;
+  --c-muted: #56655b;
+  --c-red: #c62a38;
+  --c-red-deep: #9c1f2b;
+  --c-green: #187a43;
+  --c-cream: #26302b;
+}
+:root[data-festive] body {
+  background-image:
+    radial-gradient(circle at 18px 26px, var(--festive-dots) 1.6px, transparent 2.2px),
+    radial-gradient(circle at 58px 70px, var(--festive-dots) 1.2px, transparent 1.8px),
+    radial-gradient(circle at 92px 14px, var(--festive-dots) 2px, transparent 2.6px);
+  background-size: 110px 96px;
+  background-attachment: fixed;
+}
+:root[data-festive] .btn-primary {
+  background-image: linear-gradient(180deg, #d8323f, #a91f2c);
+  box-shadow:
+    inset 0 0 0 2px rgb(240 199 94 / 0.75),
+    0 8px 22px rgb(198 42 56 / 0.28);
+}
+
+/* Czapka Mikołaja (components/ui/SantaHat) – na logo i ikonce w ładowaniu. */
+.santa-hat {
+  display: none;
+  position: absolute;
+  pointer-events: none;
+  width: 0.74em;
+  left: 0.1em;
+  top: -0.4em;
+  transform: rotate(-14deg);
+  transform-origin: 30% 90%;
+  filter: drop-shadow(0 1px 0.5px rgb(0 0 0 / 0.25));
+}
+:root[data-festive] .santa-hat {
+  display: block;
+}
+.logo-hat {
+  font-size: 44px;
+  line-height: 1;
+}
+.logo-hat .santa-hat {
+  width: 0.72em;
+  left: -0.08em;
+  top: -0.3em;
+  transform: rotate(-22deg);
+}
+
+/* Ładowanie w motywie świątecznym: pętla 2,4 s, bałwan schyla się przed rzutką. */
+.ld-snow,
+.ld-drift,
+.ld-snowman {
+  display: none;
+}
+:root[data-festive] .ld {
+  width: 240px;
+  height: 180px;
+}
+:root[data-festive] .ld-ground {
+  display: none;
+}
+:root[data-festive] .ld-snow {
+  display: block;
+  position: absolute;
+  inset: 0 0 16px;
+  overflow: hidden;
+}
+.ld-snow i,
+.snowfall i {
+  position: absolute;
+  top: -8px;
+  border-radius: 50%;
+  background: var(--snow);
+  opacity: 0.9;
+  animation: ld-snow linear infinite;
+}
+@keyframes ld-snow {
+  0% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(5px, 45px);
+  }
+  50% {
+    transform: translate(-3px, 90px);
+  }
+  75% {
+    transform: translate(4px, 135px);
+  }
+  100% {
+    transform: translate(0, 180px);
+  }
+}
+:root[data-festive] .ld-drift {
+  display: block;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 6px;
+  height: 16px;
+  background:
+    radial-gradient(ellipse 28px 11px at 28px 16px, var(--drift) 98%, transparent 100%) 0 0 / 56px 16px repeat-x,
+    radial-gradient(ellipse 20px 8px at 10px 16px, var(--drift) 98%, transparent 100%) 14px 0 / 40px 16px repeat-x,
+    linear-gradient(var(--drift), var(--drift)) 0 100% / 100% 7px no-repeat;
+  filter: drop-shadow(0 -1px 0 var(--drift-edge));
+}
+:root[data-festive] .ld-snowman {
+  display: block;
+  position: absolute;
+  left: 8px;
+  bottom: 12px;
+  width: 62px;
+  height: 84px;
+}
+.ld-snowman svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.ld-sm-body {
+  transform-origin: 26px 83px;
+  animation: ld-sm-squash 2.4s infinite;
+}
+.ld-sm-top {
+  transform-origin: 26px 48px;
+  animation: ld-sm-duck 2.4s infinite;
+}
+.ld-sm-eyes {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: ld-sm-blink 2.4s infinite;
+}
+@keyframes ld-sm-squash {
+  0%,
+  18% {
+    transform: scale(1, 1);
+  }
+  22% {
+    transform: scale(1.04, 0.96);
+  }
+  25%,
+  46% {
+    transform: scale(1.08, 0.9);
+  }
+  52% {
+    transform: scale(0.97, 1.04);
+  }
+  57%,
+  100% {
+    transform: scale(1, 1);
+  }
+}
+@keyframes ld-sm-duck {
+  0%,
+  16% {
+    transform: translate(0, 0) rotate(0);
+  }
+  19% {
+    transform: translate(1px, -3px) rotate(3deg);
+  }
+  25%,
+  46% {
+    transform: translate(-4px, 26px) rotate(-12deg) scale(1.02, 0.94);
+  }
+  53% {
+    transform: translate(0, -5px) rotate(4deg);
+  }
+  58% {
+    transform: translate(0, 1px) rotate(-1deg);
+  }
+  62%,
+  100% {
+    transform: translate(0, 0) rotate(0);
+  }
+}
+@keyframes ld-sm-blink {
+  0%,
+  22% {
+    transform: scaleY(1);
+  }
+  25%,
+  46% {
+    transform: scaleY(0.2);
+  }
+  50%,
+  100% {
+    transform: scaleY(1);
+  }
+}
+:root[data-festive] .ld-runner {
+  left: 118px;
+  animation: ld-x-jump 2.4s cubic-bezier(0.3, 0.7, 0.4, 1) infinite;
+}
+:root[data-festive] .ld-shadow {
+  left: 122px;
+  animation: ld-x-shadow 2.4s infinite;
+}
+:root[data-festive] .ld-dart {
+  bottom: 68px;
+  transform-origin: 100% 50%;
+  animation: ld-x-fly 2.4s linear infinite;
+}
+@keyframes ld-x-fly {
+  0% {
+    transform: translateX(250px) scaleX(-1);
+  }
+  45%,
+  100% {
+    transform: translateX(-116px) scaleX(-1);
+  }
+}
+@keyframes ld-x-jump {
+  0%,
+  8% {
+    transform: translateY(0) scale(1, 1);
+  }
+  12% {
+    transform: translateY(0) scale(1.14, 0.84);
+  }
+  18% {
+    transform: translateY(-86px) scale(0.95, 1.06) rotate(-8deg);
+  }
+  26% {
+    transform: translateY(-80px) scale(0.97, 1.04) rotate(-4deg);
+  }
+  34% {
+    transform: translateY(0) scale(1.1, 0.9);
+  }
+  39%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+}
+@keyframes ld-x-shadow {
+  0%,
+  12%,
+  34%,
+  100% {
+    transform: scale(1);
+    opacity: 0.18;
+  }
+  18%,
+  26% {
+    transform: scale(0.5);
+    opacity: 0.07;
+  }
+}
+
+/* Padający śnieg nad ekranem (components/ui/Snowfall): czekanie na graczy, wyniki. */
+.snowfall {
+  display: none;
+}
+:root[data-festive] .snowfall {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  overflow: hidden;
+  pointer-events: none;
+}
+.snowfall i {
+  top: -10px;
+  opacity: 0.55;
+  animation-name: snowfall;
+}
+@keyframes snowfall {
+  0% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(12px, 27vh);
+  }
+  50% {
+    transform: translate(-8px, 54vh);
+  }
+  75% {
+    transform: translate(10px, 81vh);
+  }
+  100% {
+    transform: translate(0, 108vh);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-festive] .ld-snow,
+  :root[data-festive] .snowfall,
+  :root[data-festive] .ld-dart {
+    display: none;
+  }
+  .ld-sm-body,
+  .ld-sm-top,
+  .ld-sm-eyes,
+  :root[data-festive] .ld-runner,
+  :root[data-festive] .ld-shadow {
+    animation: none;
   }
 }

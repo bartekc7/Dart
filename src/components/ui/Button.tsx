@@ -9,7 +9,7 @@ const base =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cream";
 
 const variants: Record<Variant, string> = {
-  primary: "bg-red text-white shadow-lg shadow-red/20 hover:brightness-110",
+  primary: "btn-primary bg-red text-white shadow-lg shadow-red/20 hover:brightness-110",
   secondary: "bg-surface-2 text-ink ring-1 ring-line hover:bg-line",
   ghost: "text-muted hover:text-ink",
 };

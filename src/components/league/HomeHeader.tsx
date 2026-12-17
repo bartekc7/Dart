@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SantaHat } from "@/components/ui/SantaHat";
 import type { Me } from "@/lib/server/league";
 
 const iconLink =
@@ -8,12 +9,15 @@ const iconLink =
 export function HomeHeader({ me }: { me?: Me | null }) {
   return (
     <header className="flex items-center gap-3 pt-2">
-      <svg viewBox="0 0 64 64" className="size-11 shrink-0 drop-shadow-lg" aria-hidden>
-        <circle cx="32" cy="32" r="30" fill="#e23b3b" />
-        <circle cx="32" cy="32" r="22" fill="#f2e3b6" />
-        <circle cx="32" cy="32" r="14" fill="#1f9d55" />
-        <circle cx="32" cy="32" r="6" fill="#e23b3b" />
-      </svg>
+      <span className="logo-hat relative shrink-0">
+        <svg viewBox="0 0 64 64" className="size-11 drop-shadow-lg" aria-hidden>
+          <circle cx="32" cy="32" r="30" fill="#e23b3b" />
+          <circle cx="32" cy="32" r="22" fill="#f2e3b6" />
+          <circle cx="32" cy="32" r="14" fill="#1f9d55" />
+          <circle cx="32" cy="32" r="6" fill="#e23b3b" />
+        </svg>
+        <SantaHat />
+      </span>
       <div className="min-w-0 flex-1">
         <h1 className="truncate text-2xl font-bold tracking-tight">{me ? me.league.name : "Dart"}</h1>
         <p className="truncate text-sm text-muted">

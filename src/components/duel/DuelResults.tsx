@@ -13,6 +13,7 @@ import { formatDuration, gameDuration, playerStats } from "@/lib/game/engine";
 import type { GameState, PlayerId } from "@/lib/game/types";
 import { formatRecord, recordLabel, summarizeEvents, type RecordEvent } from "@/lib/game/records";
 import { RECORD_COLOR } from "@/components/achievements/AchievementToasts";
+import { Snowfall } from "@/components/ui/Snowfall";
 
 /** Wyniki 1 na 1: kto wygrał, bilans pary, porównanie i rewanż. */
 export function DuelResults({
@@ -66,6 +67,7 @@ export function DuelResults({
 
   return (
     <main className="flex flex-1 flex-col gap-4">
+      <Snowfall />
       <section className="mt-2 rounded-3xl px-4 py-6 text-center text-white" style={accentBackground(playerColor(winner.color))}>
         <p className="text-5xl" aria-hidden>
           {won ? "🏆" : "🎯"}

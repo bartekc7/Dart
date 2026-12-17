@@ -13,6 +13,7 @@ import { lobbyStatus } from "@/lib/live/lobby";
 import { publishLobby, removeLive } from "@/lib/live/publish";
 import { FAST_POLL_MS, usePoll } from "@/lib/live/usePoll";
 import type { LiveGame } from "@/lib/server/league";
+import { Snowfall } from "@/components/ui/Snowfall";
 
 /**
  * Gra zaczęta na tym telefonie czeka, aż wybrani gracze potwierdzą udział na swoich
@@ -72,6 +73,7 @@ export function LobbyView({ game, onChange }: { game: GameState; onChange: (g: G
   return (
     <main className="flex flex-1 flex-col gap-5">
       <AppHeader title="Czekamy na graczy" backHref="/" />
+      <Snowfall />
 
       <section className="rounded-3xl bg-surface-2 px-4 py-4 text-center ring-1 ring-line">
         <p className="text-sm uppercase tracking-wider text-muted">Gra do {game.settings.target}</p>

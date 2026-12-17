@@ -5,6 +5,7 @@ import { DuelProvider } from "@/components/duel/DuelProvider";
 import { TapFlash } from "@/components/ui/TapFlash";
 import { AppOpenPing } from "@/components/AppOpenPing";
 import { themeInitScript } from "@/lib/theme";
+import { festiveInitScript } from "@/lib/festive";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin", "latin-ext"] });
@@ -35,7 +36,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript + festiveInitScript }} />
       </head>
       <body className="min-h-full">
         <TapFlash />
