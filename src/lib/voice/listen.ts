@@ -66,7 +66,7 @@ function isWebKit(): boolean {
 }
 
 /** Powód, dla którego nic nie wyszło (do komunikatu na ekranie). */
-export type ListenError = "denied" | "network" | "unsupported" | "early" | "other";
+export type ListenError = "denied" | "network" | "unsupported" | "early" | "deaf" | "other";
 
 export interface ListenHandle {
   /** Koniec mówienia (puszczony przycisk) – wynik przyjdzie w onDone. */
@@ -117,6 +117,7 @@ type Session = {
 
 let rec: Recognition | null = null;
 let running = false; // start() wywołany, onend jeszcze nie przyszedł
+let hearing = false; // w bieżącym uruchomieniu mikrofon już ruszył (start/audiostart)
 let current: Session | null = null; // najnowsze słuchanie
 let owner: Session | null = null; // słuchanie, które uruchomiło bieżący start()
 let queued: (() => void) | null = null;
@@ -141,10 +142,12 @@ function recognizer(): Recognition | null {
   r.maxAlternatives = 5;
   r.onstart = () => {
     emit("start");
+    hearing = true;
     markReady();
   };
   r.onaudiostart = () => {
     emit("audiostart");
+    hearing = true;
     markReady();
   };
   r.onspeechstart = () => emit("speechstart");
@@ -175,12 +178,13 @@ function recognizer(): Recognition | null {
     if (e.error === "aborted" || e.error === "no-speech") return; // onend zdecyduje
     if (e.error === "not-allowed" || e.error === "service-not-allowed") fail(s, "denied", e.error);
     else if (e.error === "network") fail(s, "network", e.error);
-    else if (e.error === "audio-capture") fail(s, "other", e.error);
+    else if (e.error === "audio-capture") fail(s, tapMode() ? "deaf" : "other", e.error + (e.message ? `: ${e.message}` : ""));
     // Inne – onend zakończy tym, co jest.
   };
   r.onend = () => {
     emit("end");
     running = false;
+    hearing = false;
     const s = owner;
     owner = null;
     if (s && !s.settled) finish(s);
@@ -233,6 +237,7 @@ function begin(s: Session) {
   const r = recognizer();
   if (!r) return fail(s, "unsupported");
   if (s.settled) return;
+  if (running && tapMode()) return adopt(s);
   if (running) return afterCurrent(s);
   r.continuous = s.hold && !tapMode();
   try {
@@ -246,6 +251,19 @@ function begin(s: Session) {
     running = true;
     afterCurrent(s);
   }
+}
+
+/**
+ * iPhone: rozpoznawanie jeszcze trwa (np. odłączone wcześniejsze słuchanie,
+ * którego nie wolno przerwać) – nowe słuchanie je przejmuje i dostaje to,
+ * co teraz zostanie powiedziane. Bez tego wypowiedź trafiała do starego.
+ */
+function adopt(s: Session) {
+  clearTimeout(queueTimer);
+  queued = null;
+  owner = s;
+  emit("przejęte", hearing ? "trwające słuchanie" : "słuchanie w trakcie startu");
+  if (hearing) markReady();
 }
 
 /**
@@ -316,7 +334,8 @@ export function listen(opts: {
     onError: opts.onError,
   };
   current = s;
-  if (gentle && opts.prime) {
+  // Zapowiedź tylko, gdy nic nie słucha – inaczej mikrofon usłyszałby „Słucham”.
+  if (gentle && opts.prime && !running) {
     emit("zapowiedź", opts.prime);
     say(opts.prime, () => setTimeout(() => begin(s), 400));
   } else begin(s);

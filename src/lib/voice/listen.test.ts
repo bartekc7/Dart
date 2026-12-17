@@ -91,7 +91,7 @@ describe("listen", () => {
     expect(r.stops).toBe(0);
     r.end(); // Safari kończy samo po ciszy
     expect(done).toHaveBeenCalledWith(["dwa tripple osiem double dziewiętnaście"]);
-    // przerwanie tylko odłącza wynik, a nowe słuchanie czeka na naturalny koniec
+    // przerwanie tylko odłącza wynik, a nowe słuchanie przejmuje trwające
     const first = vi.fn();
     const h2 = listen({ continuous: false, onDone: first, onError: vi.fn() });
     r.began();
@@ -99,10 +99,7 @@ describe("listen", () => {
     const second = vi.fn();
     listen({ continuous: false, onDone: second, onError: vi.fn() });
     expect(r.aborts).toBe(0);
-    expect(r.starts).toBe(2);
-    r.end();
-    expect(r.starts).toBe(3);
-    r.began();
+    expect(r.starts).toBe(2); // przejmuje trwające, nie startuje od nowa
     r.say("bull");
     r.end();
     expect(second).toHaveBeenCalledWith(["bull"]);
@@ -177,5 +174,32 @@ describe("listen", () => {
     Fake.last.end();
     expect(done).toHaveBeenCalledWith(["bull"]);
     expect(Fake.made).toBe(1);
+  });
+
+  it("iPhone: nowe słuchanie przejmuje trwające (wypowiedź nie trafia do starego)", async () => {
+    const { listen } = await load(IPHONE);
+    const old = vi.fn();
+    const h = listen({ continuous: false, onDone: old, onError: vi.fn() });
+    const r = Fake.last;
+    r.began();
+    h.abort(); // np. „Mikrofon gotowy” w Opcjach – odłączone, ale Safari wciąż słucha
+    const ready = vi.fn();
+    const done = vi.fn();
+    listen({ continuous: false, prime: "Słucham.", onReady: ready, onDone: done, onError: vi.fn() });
+    expect(ready).toHaveBeenCalled(); // bez czekania i bez zapowiedzi
+    expect(r.starts).toBe(1);
+    r.say("osiemnaście");
+    r.end();
+    expect(done).toHaveBeenCalledWith(["osiemnaście"]);
+    expect(old).not.toHaveBeenCalled();
+    expect(r.aborts).toBe(0);
+  });
+
+  it("iPhone: wyciszony mikrofon (audio-capture) to błąd „deaf” z radą", async () => {
+    const { listen } = await load(IPHONE);
+    const error = vi.fn();
+    listen({ continuous: false, onDone: vi.fn(), onError: error });
+    Fake.last.onerror?.({ error: "audio-capture" });
+    expect(error).toHaveBeenCalledWith("deaf", "audio-capture");
   });
 });

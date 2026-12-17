@@ -61,6 +61,7 @@ type Phase =
   | { p: "error"; error: ListenError; detail?: string };
 
 const ERRORS: Record<ListenError, string> = {
+  deaf: "iPhone przestał słyszeć mikrofon (znany błąd iOS). Zamknij Safari całkiem – przesuń je w górę w przełączniku aplikacji – i otwórz ponownie. Do tego czasu wpisuj ręcznie.",
   denied:
     "Brak dostępu do mikrofonu. iPhone: „aA” przy adresie › Ustawienia witryny › Mikrofon › Pozwól, a także Ustawienia › Aplikacje › Safari › Mikrofon (oraz włączone Dyktowanie). Android: kłódka przy adresie › Mikrofon › Zezwól.",
   network: "Brak internetu – rozpoznawanie mowy go potrzebuje. Wpisz ręcznie.",
