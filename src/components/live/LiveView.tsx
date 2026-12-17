@@ -27,6 +27,7 @@ import { SeriesList } from "./SeriesList";
 import { answerGame, GameInviteCard } from "./GameInvite";
 import { FormError } from "@/components/ui/Field";
 import type { ApiError } from "@/lib/api";
+import { Snowfall } from "@/components/ui/Snowfall";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
 /** Trwająca gra: szybko; zakończona już się nie zmieni. */
@@ -209,6 +210,7 @@ function Collecting({ game, myId }: { game: LiveGame; myId: string }) {
 
   return (
     <div className="flex flex-col gap-4">
+      <Snowfall />
       {mine === "waiting" ? (
         <GameInviteCard
           invite={{ by: host, target: state.settings.target, players: state.players.map((p) => p.name) }}
@@ -288,6 +290,7 @@ function Finished({ game, myId }: { game: LiveGame; myId: string }) {
 
   return (
     <div className="flex flex-1 flex-col">
+      <Snowfall />
       <section className="flex flex-col items-center pt-2 text-center">
         <p className="text-6xl">🏆</p>
         <h2 className="mt-3 text-3xl font-bold">

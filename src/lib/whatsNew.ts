@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-17-6",
+    date: "17 grudnia",
+    items: [
+      {
+        icon: "🎄",
+        title: "Świąteczny wygląd",
+        text: "Do Trzech Króli aplikacja jest w zimowych, choinkowych kolorach, logo ma czapkę Mikołaja, a przy wczytywaniu bałwan robi unik przed rzutką. Przy czekaniu na graczy i na wynikach pada śnieg. Nie podoba się? Wyłączysz to w Opcjach › Motyw świąteczny.",
+      },
+    ],
+  },
+  {
     id: "2026-12-17-5",
     date: "17 grudnia",
     items: [

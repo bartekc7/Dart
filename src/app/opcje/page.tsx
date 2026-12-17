@@ -1,6 +1,7 @@
 import { AppHeader } from "@/components/ui/AppHeader";
 import { InstallGuide } from "@/components/InstallGuide";
 import { ThemePicker } from "@/components/ThemePicker";
+import { FestivePicker } from "@/components/FestivePicker";
 import { EntryModePicker } from "@/components/EntryModePicker";
 import { DartInputPicker } from "@/components/DartInputPicker";
 import { VoicePicker } from "@/components/VoicePicker";
@@ -21,6 +22,7 @@ export default function OptionsPage() {
       <VoiceInputPicker />
       <VoicePicker />
       <ThemePicker />
+      <FestivePicker />
       <InstallGuide />
     </main>
   );

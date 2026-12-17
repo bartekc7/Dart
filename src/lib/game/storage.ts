@@ -3,6 +3,7 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { isGameState } from "./engine";
 import { applyTheme, isTheme, THEME_KEY, type Theme } from "../theme";
+import { applyFestive, FESTIVE_KEY, isFestiveOn, type FestivePref } from "../festive";
 import type { GameState } from "./types";
 import type { TrainingState } from "../training";
 
@@ -135,6 +136,20 @@ export function useTheme(): [Theme, (t: Theme) => void] {
 }
 
 /** Komunikat głosowy po serii – ustawienie tego telefonu (to on stoi przy tablicy). */
+/** Motyw świąteczny na tym telefonie: "auto" (1.12–6.01) albo "off". Zmiana od razu przełącza wygląd. */
+export function useFestivePref(): [FestivePref, (p: FestivePref) => void] {
+  const [raw, set] = useStored<FestivePref>(FESTIVE_KEY);
+  const pref: FestivePref = raw === "off" ? "off" : "auto";
+  const setPref = useCallback(
+    (p: FestivePref) => {
+      applyFestive(isFestiveOn(new Date(), p));
+      set(p);
+    },
+    [set],
+  );
+  return [pref, setPref];
+}
+
 const VOICE_KEY = "dart:voice";
 
 export function useVoice(): [boolean, (on: boolean) => void] {

@@ -8,6 +8,7 @@ import { enoughPlayers, formatDuration, gameDuration, rematch, standings, undoLa
 import type { GameState } from "@/lib/game/types";
 import { FinalStandings, GameStats } from "./FinalStandings";
 import { GameAchievements } from "@/components/achievements/GameAchievements";
+import { Snowfall } from "@/components/ui/Snowfall";
 
 type Save = { status: "saving" } | { status: "saved" } | { status: "error"; message: string };
 
@@ -67,6 +68,7 @@ export function ResultsView({
 
   return (
     <main className="flex flex-1 flex-col gap-4">
+      <Snowfall />
       <section className="flex flex-col items-center pt-2 text-center">
         <h1 className="text-3xl font-bold">🏆 {winner.player.name} wygrywa!</h1>
         <p className="mt-1 text-muted">
