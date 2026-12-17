@@ -33,6 +33,16 @@ export interface VoiceChoice {
   /** Co przeczytać przed „Zapisać?” (słownie). */
   speak: string;
   accept: () => void;
+  /** Puste okienka „?” za rozpoznanymi – brakujące rzutki serii. */
+  missing?: number;
+  /** Pomarańczowe ostrzeżenie: nie cała seria. */
+  incomplete?: string;
+  /** Napis na zielonym przycisku (domyślnie „✓ Tak, zapisz”). */
+  yesLabel?: string;
+  /** Usuń rzutkę nr i (stuknięcie okienka) – nowe odczytanie. */
+  removeAt?: (i: number) => VoiceChoice;
+  /** Dopisz pudła do końca serii – nowe odczytanie. */
+  fillMisses?: () => VoiceChoice;
 }
 
 export interface Understood {
@@ -287,6 +297,12 @@ export function VoiceEntry({ who, example, understand, onManual }: EntryProps) {
                 choice={phase.choice}
                 voiceAsk={voiceAsk}
                 onYes={() => accept(phase.choice)}
+                onEdit={(choice) => {
+                  // Poprawiona seria: „tak” głosem dotyczyłoby starej – od teraz tylko dotknięcie.
+                  stopConfirmListening();
+                  stopSaying();
+                  setPhase({ p: "confirm", heard: phase.heard, choice });
+                }}
                 onRepeat={() => start(false)}
                 onManual={close}
               />
@@ -385,6 +401,7 @@ function Confirm({
   choice,
   voiceAsk,
   onYes,
+  onEdit,
   onRepeat,
   onManual,
 }: {
@@ -393,22 +410,50 @@ function Confirm({
   choice: VoiceChoice;
   voiceAsk: boolean;
   onYes: () => void;
+  onEdit: (choice: VoiceChoice) => void;
   onRepeat: () => void;
   onManual: () => void;
 }) {
-  const single = choice.chips.length === 1;
+  const single = choice.chips.length === 1 && !choice.missing;
+  const removable = choice.removeAt && choice.chips.length > 1;
   return (
     <>
       <p className="font-semibold text-muted">{who ? `${who} – dobrze usłyszałem?` : "Dobrze usłyszałem?"}</p>
       <Heard text={heard} />
       <div className="mt-3 flex justify-center gap-2">
-        {choice.chips.map((c, i) => (
-          <span key={i} className={`rounded-2xl bg-surface px-3 py-2 ring-1 ring-line ${single ? "min-w-36" : "min-w-20"}`}>
-            <span className={`block font-mono font-bold ${single ? "text-5xl" : "text-3xl"}`}>{c.big}</span>
-            <span className="text-xs text-muted">{c.small}</span>
+        {choice.chips.map((c, i) =>
+          removable ? (
+            <button
+              key={i}
+              type="button"
+              aria-label={`Usuń ${c.big}`}
+              onClick={() => onEdit(choice.removeAt!(i))}
+              className="relative min-w-20 rounded-2xl bg-surface px-3 py-2 ring-1 ring-line active:scale-95"
+            >
+              <span className="absolute -top-2 -right-2 flex size-6 items-center justify-center rounded-full bg-red text-xs font-bold text-white">✕</span>
+              <span className="block font-mono text-3xl font-bold">{c.big}</span>
+              <span className="text-xs text-muted">{c.small}</span>
+            </button>
+          ) : (
+            <span key={i} className={`rounded-2xl bg-surface px-3 py-2 ring-1 ring-line ${single ? "min-w-36" : "min-w-20"}`}>
+              <span className={`block font-mono font-bold ${single ? "text-5xl" : "text-3xl"}`}>{c.big}</span>
+              <span className="text-xs text-muted">{c.small}</span>
+            </span>
+          ),
+        )}
+        {Array.from({ length: choice.missing ?? 0 }, (_, i) => (
+          <span key={`m${i}`} className="min-w-20 rounded-2xl border-2 border-dashed border-amber-500 px-3 py-2">
+            <span className="block font-mono text-3xl font-bold text-amber-600">?</span>
+            <span className="text-xs text-muted">brak</span>
           </span>
         ))}
       </div>
+      {removable && <p className="mt-1 text-xs text-muted">Źle usłyszana rzutka? Stuknij ją, żeby usunąć, i dopowiedz.</p>}
+      {choice.incomplete && (
+        <p className="mt-3 rounded-2xl bg-amber-500/15 px-3 py-2 font-semibold text-amber-700 ring-1 ring-amber-500/50 dark:text-amber-300">
+          ⚠️ {choice.incomplete}
+        </p>
+      )}
       {choice.warn ? (
         <p className="mt-3 rounded-2xl bg-red/15 px-3 py-2 font-semibold text-red ring-1 ring-red/50">{choice.warn}</p>
       ) : (
@@ -421,8 +466,17 @@ function Confirm({
       ))}
       <p className="mt-1 min-h-5 text-sm text-green">{voiceAsk ? "🎤 Powiedz „tak” albo „nie”" : ""}</p>
       <button type="button" onClick={onYes} className="mt-2 min-h-16 w-full rounded-2xl bg-green text-xl font-bold text-white active:scale-[0.98]">
-        ✓ Tak, zapisz
+        {choice.yesLabel ?? "✓ Tak, zapisz"}
       </button>
+      {choice.fillMisses && (
+        <button
+          type="button"
+          onClick={() => onEdit(choice.fillMisses!())}
+          className="mt-2 min-h-14 w-full rounded-2xl bg-surface text-lg font-semibold ring-1 ring-line active:scale-[0.98]"
+        >
+          ✕ Reszta to pudła
+        </button>
+      )}
       <SecondRow onRepeat={onRepeat} onManual={onManual} />
     </>
   );
@@ -460,30 +514,43 @@ export function gameUnderstand({
   return (alts) => {
     if (mode === "darts") {
       const m = firstMatch(alts, (t) => parseDarts(t, DARTS_PER_TURN - pending.length));
+      const need = DARTS_PER_TURN - pending.length;
       const totals = new Set<number>();
-      const choices = m.results.map((r): VoiceChoice => {
-        const s = planSeries(remaining, pending, r.darts);
+      const makeChoice = (darts: VoiceDart[]): VoiceChoice => {
+        const s = planSeries(remaining, pending, darts);
         totals.add(s.total);
+        const n = s.counted.length;
+        const missing = s.complete ? 0 : need - n;
         const notes: string[] = [];
         if (s.dropped) notes.push("Rzutki po zakończeniu serii się nie liczą.");
-        if (!s.complete) notes.push("To nie cała seria – resztę rzutek dopowiesz albo wpiszesz.");
+        const words = s.counted.map((d) => dartWords(d.field)).join(", ");
         return {
-          label: r.darts.map((d) => fieldLabel(d.field)).join(" · "),
-          right: `${r.darts.length} rz. · ${s.total}`,
+          label: darts.map((d) => fieldLabel(d.field)).join(" · "),
+          right: `${darts.length} rz. · ${s.total}`,
           chips: s.counted.map((d) => dartChip(d.field, d.value)),
+          missing,
+          incomplete: missing
+            ? `Usłyszałem ${n} z ${need} ${need === 1 ? "rzutki" : "rzutek"}. Zapisz je i dopowiedz resztę, albo stuknij „Reszta to pudła”.`
+            : undefined,
+          yesLabel: missing ? `✓ Zapisz ${n} – seria trwa` : undefined,
           summary: (
             <>
-              {pending.length > 0 && <span className="text-muted">z wpisanymi ręcznie · </span>}
+              {pending.length > 0 && <span className="text-muted">z wpisanymi wcześniej · </span>}
               razem <b className="font-mono text-2xl">{s.total}</b> ·{" "}
               {s.finished ? <b>koniec! 🎯</b> : <>zostanie <b className="font-mono text-2xl">{s.left}</b></>}
             </>
           ),
           warn: s.bust ? `${s.total} to za dużo (zostało ${remaining}) – seria się nie liczy` : undefined,
           notes,
-          speak: `${s.counted.map((d) => dartWords(d.field)).join(", ")}. ${s.bust ? "Za dużo, seria się nie liczy." : s.finished ? "Koniec!" : `Zostanie ${numberWords(s.left)}.`}`,
+          speak: missing
+            ? `Tylko ${n === 1 ? "jedna rzutka" : "dwie rzutki"}: ${words}. Brakuje ${missing === 1 ? "jednej" : "dwóch"}.`
+            : `${words}. ${s.bust ? "Za dużo, seria się nie liczy." : s.finished ? "Koniec!" : `Zostanie ${numberWords(s.left)}.`}`,
           accept: () => onDarts(s.counted),
+          removeAt: (i) => makeChoice(s.counted.filter((_, j) => j !== i)),
+          fillMisses: missing ? () => makeChoice([...s.counted, ...Array.from({ length: missing }, () => ({ field: "0", value: 0 }))]) : undefined,
         };
-      });
+      };
+      const choices = m.results.map((r) => makeChoice(r.darts));
       return {
         heard: m.heard,
         choices,
