@@ -1,13 +1,31 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
+import { DEFAULT_LOADING_ICON, readLoadingIcon } from "@/lib/loadingIcon";
 import { Button } from "@/components/ui/Button";
 import { useLeague } from "./LeagueProvider";
 
+const noSubscribe = () => () => {};
+
+/** Ładowanie: ikonka gracza przeskakuje nad lecącą rzutką (style .ld-* w globals.css). */
 export function Loading() {
+  // Na serwerze i przy hydratacji kogut, zaraz potem ikonka gracza z lokalnej kopii ligi.
+  const icon = useSyncExternalStore(noSubscribe, readLoadingIcon, () => DEFAULT_LOADING_ICON);
   return (
-    <div className="flex flex-1 items-center justify-center" aria-busy>
-      <span className="size-8 animate-spin rounded-full border-4 border-line border-t-red" />
+    <div className="flex flex-1 flex-col items-center justify-center gap-2" role="status" aria-busy>
+      <div className="ld" aria-hidden>
+        <div className="ld-ground" />
+        <div className="ld-shadow" />
+        <div className="ld-runner">{icon}</div>
+        <svg className="ld-dart" viewBox="0 0 60 20">
+          <line x1="44" y1="10" x2="59" y2="10" stroke="#c9d0d5" strokeWidth="1.8" strokeLinecap="round" />
+          <rect x="26" y="6.5" width="19" height="7" rx="2.5" fill="#d7dde2" stroke="#1b211e" />
+          <path d="M31 7v6M35 7v6M39 7v6" stroke="#1b211e" />
+          <rect x="12" y="8.6" width="15" height="2.8" rx="1" fill="#1b211e" />
+          <path d="M1 1 L14 8.4 L14 11.6 L1 19 L5 10 Z" fill="#2f80ed" stroke="#0b2a55" strokeLinejoin="round" />
+        </svg>
+      </div>
+      <p className="text-sm text-muted">Wczytywanie…</p>
     </div>
   );
 }
