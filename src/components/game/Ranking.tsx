@@ -13,7 +13,7 @@ const MEDALS = ["🥇", "🥈", "🥉"];
 const NAME = "break-words leading-tight line-clamp-2 max-[374px]:text-sm";
 
 /** Ranking graczy ligi z ostatnich gier. */
-export function Ranking({ rows, games, myId }: { rows: RankingRow[]; games: number; myId?: string }) {
+export function Ranking({ rows, myId }: { rows: RankingRow[]; myId?: string }) {
   const colorOf = usePlayerColors();
   const iconOf = usePlayerIcons();
   const inactive = useInactiveIds();
@@ -29,7 +29,7 @@ export function Ranking({ rows, games, myId }: { rows: RankingRow[]; games: numb
 
   return (
     <section aria-labelledby="ranking-title">
-      <div className="mb-2 flex items-center justify-between gap-2">
+      <div className="mb-2 flex items-center gap-2">
         <span className="flex items-center gap-2">
           <h2 id="ranking-title" className="text-sm font-semibold uppercase tracking-wider text-muted">
             Ranking
@@ -47,10 +47,6 @@ export function Ranking({ rows, games, myId }: { rows: RankingRow[]; games: numb
             i
           </button>
         </span>
-        <p className="text-right text-xs text-muted">
-          Dotknij gracza po statystyki ·{" "}
-          {games === 1 ? "z ostatniej gry" : `z ostatnich ${games} gier`}
-        </p>
       </div>
       {info && <RankingInfo />}
       <table className="w-full table-fixed border-separate border-spacing-y-1.5 text-left">
