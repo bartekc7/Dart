@@ -1,7 +1,7 @@
 name: Testy
 
-# Przy każdym PR i po scaleniu do main: lint, wszystkie testy (także serwerowe
-# na prawdziwym Postgresie, które lokalnie bez bazy są pomijane) i budowanie.
+# Przy każdym PR i po scaleniu do main: scripts/check.sh – lint, wszystkie testy
+# (także serwerowe na prawdziwym Postgresie z usługi poniżej) i budowanie.
 on:
   pull_request:
   push:
@@ -36,7 +36,5 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npm run lint
-      - run: npm test
-      - run: npm run build
+      # Te same kontrole co hook Stop w sesji Claude (lint, testy, build).
+      - run: bash scripts/check.sh
