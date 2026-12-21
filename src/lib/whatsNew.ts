@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-21",
+    date: "21 grudnia",
+    items: [
+      {
+        icon: "🏎️",
+        title: "Kolejność rzucania z rankingu",
+        text: "Kolejność w nowej grze ustawia się teraz sama według rankingu: zaczyna najsłabszy z grających, a najlepsi rzucają na końcu. Gracze bez miejsca w rankingu zaczynają. Organizator może to zmienić w Opcjach › Kolejność rzucania na „Jak w F1” (zaczyna najlepszy) albo „Dowolna” (ręcznie lub 🎲 losowo, jak dotąd). Rewanż też ustawia się według rankingu.",
+      },
+    ],
+  },
+  {
     id: "2026-12-17-6",
     date: "17 grudnia",
     items: [

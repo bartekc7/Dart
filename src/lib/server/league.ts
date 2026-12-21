@@ -7,6 +7,7 @@ import { computeLeagueStats, type LeagueStats } from "../game/leagueStats";
 import { computeMonths, homeCard, titlesOf, type MonthCard, type MonthSummary } from "../game/monthly";
 import { computeProgress, type AchGame, type AchProgress } from "../game/achievements";
 import { computeRecords, type RecordsState } from "../game/records";
+import { ORDER_MODES, toOrderMode, type OrderMode } from "../game/order";
 import type { EntryMode, GameState, Turn } from "../game/types";
 import type { Db } from "./db";
 import { defaultLook, lookKey, parseLook, type Look, type LookKey } from "../looks";
@@ -40,6 +41,8 @@ export interface League {
   joinCode: string;
   /** Sposób wpisywania punktów w lidze; zmienia go tylko organizator. */
   entryMode: EntryMode;
+  /** Kolejność rzucania w nowej grze; zmienia ją tylko organizator. */
+  orderMode: OrderMode;
   /** Czy organizator ma zapisany kod odzyskiwania (sam kod znamy tylko w chwili tworzenia). */
   hasRecoveryCode: boolean;
 }
@@ -181,7 +184,7 @@ export async function createLeague(db: Db, token: string, leagueName: unknown, p
 export async function whoAmI(db: Db, token: string | undefined): Promise<Me | null> {
   if (!token) return null;
   const { rows } = await db.query(
-    `select m.id, m.name, m.is_organizer, case when m.icon is not null then -1 else coalesce(m.color_idx, (select count(*) from members x where x.league_id = m.league_id and (x.created_at, x.id) < (m.created_at, m.id))::int) end as color, m.icon, l.id as league_id, l.name as league_name, l.join_code, l.entry_mode, l.recovery_hash is not null as has_recovery
+    `select m.id, m.name, m.is_organizer, case when m.icon is not null then -1 else coalesce(m.color_idx, (select count(*) from members x where x.league_id = m.league_id and (x.created_at, x.id) < (m.created_at, m.id))::int) end as color, m.icon, l.id as league_id, l.name as league_name, l.join_code, l.entry_mode, l.order_mode, l.recovery_hash is not null as has_recovery
        from devices d join members m on m.id = d.member_id join leagues l on l.id = m.league_id
       where d.token_hash = $1 and m.active`,
     [hashToken(token)],
@@ -194,7 +197,7 @@ export async function whoAmI(db: Db, token: string | undefined): Promise<Me | nu
     hashToken(token),
   ]);
   return {
-    league: { id: r.league_id, name: r.league_name, joinCode: r.join_code, entryMode: toEntryMode(r.entry_mode), hasRecoveryCode: r.has_recovery },
+    league: { id: r.league_id, name: r.league_name, joinCode: r.join_code, entryMode: toEntryMode(r.entry_mode), orderMode: toOrderMode(r.order_mode), hasRecoveryCode: r.has_recovery },
     member: { id: r.id, name: r.name, isOrganizer: r.is_organizer, hasDevice: true, color: r.color, icon: r.icon ?? null, active: true },
   };
 }
@@ -290,10 +293,10 @@ function takenName(name: string, active: boolean) {
 }
 
 export async function leagueByCode(db: Db, code: string): Promise<League | null> {
-  const { rows } = await db.query("select id, name, join_code, entry_mode, recovery_hash is not null as has_recovery from leagues where join_code = $1", [
+  const { rows } = await db.query("select id, name, join_code, entry_mode, order_mode, recovery_hash is not null as has_recovery from leagues where join_code = $1", [
     code.toUpperCase(),
   ]);
-  return rows[0] ? { id: rows[0].id, name: rows[0].name, joinCode: rows[0].join_code, entryMode: toEntryMode(rows[0].entry_mode), hasRecoveryCode: rows[0].has_recovery } : null;
+  return rows[0] ? { id: rows[0].id, name: rows[0].name, joinCode: rows[0].join_code, entryMode: toEntryMode(rows[0].entry_mode), orderMode: toOrderMode(rows[0].order_mode), hasRecoveryCode: rows[0].has_recovery } : null;
 }
 
 /** Dołączenie po linku: nowy gracz z podaną nazwą, przypisany do tego urządzenia. */
@@ -407,6 +410,13 @@ export async function setEntryMode(db: Db, me: Me, mode: unknown) {
   requireOrganizer(me);
   if (mode !== "sum" && mode !== "darts") throw new UserError("Nieznany sposób wpisywania punktów.");
   await db.query("update leagues set entry_mode = $2 where id = $1", [me.league.id, mode]);
+}
+
+/** Organizator ustala kolejność rzucania w nowych grach ligi. */
+export async function setOrderMode(db: Db, me: Me, mode: unknown) {
+  requireOrganizer(me);
+  if (!ORDER_MODES.includes(mode as OrderMode)) throw new UserError("Nieznany sposób ustalania kolejności.");
+  await db.query("update leagues set order_mode = $2 where id = $1", [me.league.id, mode]);
 }
 
 /**

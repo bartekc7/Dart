@@ -6,13 +6,20 @@ import { AppHeader } from "@/components/ui/AppHeader";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { DuelIcon } from "@/components/ui/DuelIcon";
 import { PlayerDot } from "@/components/ui/PlayerDot";
-import { usePlayerColors, usePlayerIcons } from "@/components/league/LeagueProvider";
+import { useOrderMode, usePlayerColors, usePlayerIcons, useRankingRows } from "@/components/league/LeagueProvider";
 import { createGame, DEFAULT_TARGET, enoughPlayers, MIN_PLAYERS } from "@/lib/game/engine";
+import { orderPlayers, type OrderMode } from "@/lib/game/order";
 import { useLastPlayerIds } from "@/lib/game/storage";
 import type { GameState } from "@/lib/game/types";
 import type { Member } from "@/lib/server/league";
 
 const TARGETS = [101, 201, 301, 501];
+
+const ORDER_LABEL: Record<OrderMode, string> = {
+  manual: "",
+  ranking: "jak w F1",
+  reverse: "od najsłabszych",
+};
 
 function shuffle<T>(list: T[]): T[] {
   const a = [...list];
@@ -41,7 +48,11 @@ export function SetupView({
   const colorOf = usePlayerColors();
   const iconOf = usePlayerIcons();
   const fallback = lastIds?.filter((id) => byId.has(id)) ?? [];
-  const ids = (edited ?? (fallback.length ? fallback : [myId])).filter((id) => byId.has(id));
+  const orderMode = useOrderMode();
+  const rankingRows = useRankingRows();
+  // „Jak w F1” / „Od najsłabszych”: kolejność zawsze wynika z rankingu, bez strzałek i losowania.
+  const byRanking = orderMode !== "manual";
+  const ids = orderPlayers((edited ?? (fallback.length ? fallback : [myId])).filter((id) => byId.has(id)), rankingRows, orderMode);
   const setIds = (n: string[]) => setEdited(n);
   const players = ids.map((id) => byId.get(id)!);
   const others = members.filter((m) => !ids.includes(m.id));
@@ -78,6 +89,7 @@ export function SetupView({
       <section>
         <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-muted">
           Kolejność rzucania {players.length > 0 && `(${players.length})`}
+          {byRanking && <span className="normal-case tracking-normal"> · {ORDER_LABEL[orderMode]}</span>}
         </h2>
 
         {players.length > 0 ? (
@@ -90,16 +102,20 @@ export function SetupView({
                 <span className="w-6 text-center font-mono text-muted">{i + 1}.</span>
                 <PlayerDot color={colorOf(id)} icon={iconOf(id)} />
                 <span className="flex-1 truncate text-lg font-medium">{name}</span>
-                <IconButton label={`Przesuń ${name} wyżej`} onClick={() => move(i, -1)} disabled={i === 0}>
-                  ↑
-                </IconButton>
-                <IconButton
-                  label={`Przesuń ${name} niżej`}
-                  onClick={() => move(i, 1)}
-                  disabled={i === players.length - 1}
-                >
-                  ↓
-                </IconButton>
+                {!byRanking && (
+                  <>
+                    <IconButton label={`Przesuń ${name} wyżej`} onClick={() => move(i, -1)} disabled={i === 0}>
+                      ↑
+                    </IconButton>
+                    <IconButton
+                      label={`Przesuń ${name} niżej`}
+                      onClick={() => move(i, 1)}
+                      disabled={i === players.length - 1}
+                    >
+                      ↓
+                    </IconButton>
+                  </>
+                )}
                 <IconButton label={`Usuń ${name} z gry`} onClick={() => setIds(ids.filter((_, k) => k !== i))}>
                   ✕
                 </IconButton>
@@ -108,13 +124,13 @@ export function SetupView({
           </ol>
         ) : (
           <p className="rounded-2xl border border-dashed border-line p-4 text-center text-muted">
-            Dotknij graczy poniżej w kolejności rzucania.
+            {byRanking ? "Dotknij graczy poniżej – kolejność ustawi się wg rankingu." : "Dotknij graczy poniżej w kolejności rzucania."}
           </p>
         )}
 
         {missing > 0 && (players.length > 0 || leagueTooSmall) && <TooFewPlayers selected={players.length} leagueSize={members.length} leagueTooSmall={leagueTooSmall} />}
 
-        {players.length > 1 && (
+        {players.length > 1 && !byRanking && (
           <button
             type="button"
             onClick={() => setIds(shuffle(ids))}
