@@ -685,6 +685,48 @@ describe.skipIf(!url)("liga w bazie", () => {
     expect((await leagueRanking(db, me.league.id)).seasonName).toBeUndefined();
   });
 
+  it("statystyki ligi i karta gracza: bieżący sezon osobno, rekordy wszech czasów zostają", async () => {
+    const tel = newDeviceToken();
+    await createLeague(db, tel, "Sezon w statystykach", "Ala");
+    const me = await requireMe(db, tel);
+    const ola = await addMember(db, me, "Ola");
+    const ela = await addMember(db, me, "Ela");
+    // Poprzedni sezon: Ala wygrywa serią 101 (rekord wszech czasów).
+    const old = ["sst-o1", "sst-o2"];
+    for (const id of old)
+      await saveC(db, me, { id, target: 101, players: [me.member.id, ola.id, ela.id], turns: [101, 50, 101].map((s) => ({ scored: s })) });
+    await db.query(
+      `update games set finished_at = date_trunc('quarter', now() at time zone 'Europe/Warsaw') at time zone 'Europe/Warsaw' - interval '1 minute'
+        where id = any($1)`,
+      [old],
+    );
+    let liga = await leagueStats(db, me.league.id);
+    expect(liga.games).toBe(2);
+    expect(liga.season.games).toBe(0);
+    let ala = await memberStats(db, me.league.id, me.member.id);
+    expect([ala.games, ala.wins, ala.season.games, ala.season.recent]).toEqual([2, 2, 0, []]);
+
+    // Bieżący sezon: Ola wygrywa w dwóch seriach (60 + 41), Ala druga (20 + 81).
+    await saveC(db, me, {
+      id: "sst-n1",
+      target: 101,
+      players: [ola.id, me.member.id, ela.id],
+      turns: [60, 20, 30, 41, 81].map((s) => ({ scored: s })),
+    });
+    liga = await leagueStats(db, me.league.id);
+    expect(liga.season).toMatchObject({ key: expect.stringMatching(/^\d{4}-[1-4]$/), games: 1 });
+    expect(liga.season.records.bestSeries).toMatchObject({ memberId: me.member.id, value: 81 });
+    expect(liga.records.bestSeries).toMatchObject({ memberId: me.member.id, value: 101 });
+    expect(liga.season.players.map((p) => p.name)).toEqual(["Ola", "Ala", "Ela"]);
+    ala = await memberStats(db, me.league.id, me.member.id);
+    expect([ala.games, ala.wins, ala.bestSeries]).toEqual([3, 2, 101]);
+    expect([ala.season.games, ala.season.wins, ala.season.bestSeries, ala.season.recent.length]).toEqual([1, 0, 81, 1]);
+    // Nazwa sezonu nadana przez organizatora wraca razem ze statystykami.
+    await setSeasonName(db, me, liga.season.key, "Zima");
+    expect((await leagueStats(db, me.league.id)).season.name).toBe("Zima");
+    expect((await memberStats(db, me.league.id, ola.id)).season.name).toBe("Zima");
+  });
+
   it("Gracz i Rozczarowanie miesiąca z historii gier (miesiące w czasie polskim)", async () => {
     const tel = newDeviceToken();
     await createLeague(db, tel, "Miesiące", "Ala");

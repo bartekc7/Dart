@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-21-3",
+    date: "21 grudnia",
+    items: [
+      {
+        icon: "📊",
+        title: "Statystyki z sezonu albo z całości",
+        text: "W Statystykach ligi i na karcie gracza jest przełącznik Sezon / Wszystkie. Domyślnie widać bieżący sezon, a „Wszystkie” pokazuje całą historię jak dotąd. Rekordy wszech czasów nie znikają – są pod rekordami sezonu. Forma, rekordy osobiste i osiągnięcia na karcie gracza liczą się zawsze ze wszystkich gier.",
+      },
+    ],
+  },
+  {
     id: "2026-12-21-2",
     date: "21 grudnia",
     items: [

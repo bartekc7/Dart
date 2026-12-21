@@ -4,7 +4,7 @@ import { applyTurn, createGame, endGame, enoughPlayers, gameDuration, gameEnd, g
 import { computeForm, formGame, type FormGame, type PlayerForm } from "../game/form";
 import type { GameRecord, RankingRow } from "../game/history";
 import { computeSeasons, MAX_SEASON_NAME, seasonKey, seasonRanking, type SeasonSummary } from "../game/seasons";
-import { computeLeagueStats, type LeagueStats } from "../game/leagueStats";
+import { computeLeagueStats, type LeagueStats, type StatsGame } from "../game/leagueStats";
 import { computeMonths, homeCard, titlesOf, type MonthCard, type MonthSummary } from "../game/monthly";
 import { computeProgress, type AchGame, type AchProgress } from "../game/achievements";
 import { computeRecords, type RecordsState } from "../game/records";
@@ -975,12 +975,8 @@ export async function deleteLiveGame(db: Db, me: Me, id: string): Promise<{ canc
   return { cancelled: before.length > 0 && !before[0].finished && !before[0].cancelled };
 }
 
-export interface MemberStats {
-  id: string;
-  name: string;
-  color: number;
-  icon: string | null;
-  active: boolean;
+/** Wyniki gracza z wybranych gier (wszystkich albo bieżącego sezonu). */
+export interface MemberScores {
   /** Gry ligowe (co najmniej dwóch graczy). */
   games: number;
   wins: number;
@@ -997,6 +993,16 @@ export interface MemberStats {
   hits: Record<string, number>;
   /** Z ilu gier pochodzą trafienia. */
   hitGames: number;
+}
+
+export interface MemberStats extends MemberScores {
+  id: string;
+  name: string;
+  color: number;
+  icon: string | null;
+  active: boolean;
+  /** Te same wyniki tylko z gier bieżącego sezonu (kwartału). */
+  season: MemberScores & { key: string; name?: string };
   /** Forma: 5 ostatnich gier wobec normy ze wszystkich gier (ligowych i 1 na 1). */
   form: PlayerForm;
   /** Wyróżnienia miesiąca („2026-11”), od najnowszego: Gracz miesiąca i Rozczarowanie. */
@@ -1029,19 +1035,17 @@ export function duelFormGames(rows: { state: unknown; winner_id: string | null; 
   return out;
 }
 
-/** Karta gracza: statystyki ze wszystkich gier ligowych gracza. */
-export async function memberStats(db: Db, leagueId: string, memberId: string): Promise<MemberStats> {
-  const member = (await listMembers(db, leagueId, true)).find((m) => m.id === memberId);
-  if (!member) throw new UserError("Nie ma takiego gracza w lidze.", 404);
-  const { rows } = await db.query(
-    `select g.id, g.finished_at, g.target, g.turns, r.place,
-            (select count(*)::int from game_results x where x.game_id = g.id) as players
-       from game_results r join games g on g.id = r.game_id
-      where r.member_id = $1 and g.league_id = $2
-        and (select count(*) from game_results x where x.game_id = g.id) > 1
-      order by g.finished_at desc`,
-    [memberId, leagueId],
-  );
+interface MemberGameRow {
+  id: string;
+  finished_at: string | Date;
+  target: number;
+  turns: Turn[] | null;
+  place: number;
+  players: number;
+}
+
+/** Wyniki gracza z podanych gier (od najnowszej). */
+function memberScores(rows: MemberGameRow[], memberId: string): MemberScores {
   let series = 0;
   let points = 0;
   let best = 0;
@@ -1050,7 +1054,7 @@ export async function memberStats(db: Db, leagueId: string, memberId: string): P
   let hitGames = 0;
   for (const g of rows) {
     let counted = false;
-    for (const t of (g.turns as Turn[]) ?? []) {
+    for (const t of g.turns ?? []) {
       if (t.playerId !== memberId) continue;
       for (const f of t.fields ?? []) {
         hits[f] = (hits[f] ?? 0) + 1;
@@ -1065,19 +1069,7 @@ export async function memberStats(db: Db, leagueId: string, memberId: string): P
     }
     if (counted) hitGames++;
   }
-  const formGames: FormGame[] = [];
-  for (const g of rows) {
-    const fg = formGame((g.turns as Turn[]) ?? [], memberId, new Date(g.finished_at).getTime());
-    if (fg) formGames.push(fg);
-  }
-  formGames.push(...(await memberDuelFormGames(db, memberId)));
-  const monthTitles = titlesOf(await leagueMonths(db, leagueId), memberId);
   return {
-    id: member.id,
-    name: member.name,
-    color: member.color,
-    icon: member.icon,
-    active: member.active,
     games: rows.length,
     wins: rows.filter((g) => g.place === 1).length,
     avgPlace: rows.length ? rows.reduce((s, g) => s + g.place, 0) / rows.length : null,
@@ -1087,8 +1079,6 @@ export async function memberStats(db: Db, leagueId: string, memberId: string): P
     busts,
     hits,
     hitGames,
-    form: computeForm(formGames),
-    monthTitles,
     recent: rows.slice(0, 10).map((r) => ({
       id: r.id,
       finishedAt: new Date(r.finished_at).toISOString(),
@@ -1100,11 +1090,57 @@ export async function memberStats(db: Db, leagueId: string, memberId: string): P
 }
 
 /**
- * Statystyki całej ligi ze wszystkich gier. Czas gry (started_at/ended_at)
+ * Karta gracza: wyniki ze wszystkich gier ligowych i osobno z bieżącego sezonu.
+ * Forma i wyróżnienia miesiąca zawsze z całej historii.
+ */
+export async function memberStats(db: Db, leagueId: string, memberId: string, now: Date = new Date()): Promise<MemberStats> {
+  const member = (await listMembers(db, leagueId, true)).find((m) => m.id === memberId);
+  if (!member) throw new UserError("Nie ma takiego gracza w lidze.", 404);
+  const { rows: raw } = await db.query(
+    `select g.id, g.finished_at, g.target, g.turns, r.place,
+            (select count(*)::int from game_results x where x.game_id = g.id) as players
+       from game_results r join games g on g.id = r.game_id
+      where r.member_id = $1 and g.league_id = $2
+        and (select count(*) from game_results x where x.game_id = g.id) > 1
+      order by g.finished_at desc`,
+    [memberId, leagueId],
+  );
+  const rows = raw as MemberGameRow[];
+  const formGames: FormGame[] = [];
+  for (const g of rows) {
+    const fg = formGame(g.turns ?? [], memberId, new Date(g.finished_at).getTime());
+    if (fg) formGames.push(fg);
+  }
+  formGames.push(...(await memberDuelFormGames(db, memberId)));
+  const monthTitles = titlesOf(await leagueMonths(db, leagueId), memberId);
+  const key = seasonKey(now);
+  const seasonName = (await seasonNames(db, leagueId)).get(key);
+  return {
+    id: member.id,
+    name: member.name,
+    color: member.color,
+    icon: member.icon,
+    active: member.active,
+    ...memberScores(rows, memberId),
+    season: {
+      key,
+      ...(seasonName ? { name: seasonName } : {}),
+      ...memberScores(
+        rows.filter((g) => seasonKey(g.finished_at) === key),
+        memberId,
+      ),
+    },
+    form: computeForm(formGames),
+    monthTitles,
+  };
+}
+
+/**
+ * Statystyki całej ligi ze wszystkich gier i z bieżącego sezonu. Czas gry (started_at/ended_at)
  * czytamy przez to_jsonb, więc zapytanie działa także zanim te kolumny powstaną.
  */
-export async function leagueStats(db: Db, leagueId: string): Promise<LeagueStats> {
-  const [members, { rows }] = await Promise.all([
+export async function leagueStats(db: Db, leagueId: string, now: Date = new Date()): Promise<LeagueStatsWithSeason> {
+  const [members, { rows }, names] = await Promise.all([
     listMembers(db, leagueId, true),
     db.query(
       `select g.id, g.finished_at, g.target, g.turns,
@@ -1116,19 +1152,36 @@ export async function leagueStats(db: Db, leagueId: string): Promise<LeagueStats
         order by g.finished_at desc`,
       [leagueId],
     ),
+    seasonNames(db, leagueId),
   ]);
-  return computeLeagueStats(
-    rows.map((r) => ({
-      id: r.id,
-      finishedAt: new Date(r.finished_at).toISOString(),
-      target: r.target,
-      turns: (r.turns as Turn[]) ?? [],
-      results: r.results,
-      startedAt: r.started_at ? new Date(r.started_at).toISOString() : null,
-      endedAt: r.ended_at ? new Date(r.ended_at).toISOString() : null,
-    })),
-    members.map((m) => ({ id: m.id, name: m.name, color: m.color, icon: m.icon })),
-  );
+  const games: StatsGame[] = rows.map((r) => ({
+    id: r.id,
+    finishedAt: new Date(r.finished_at).toISOString(),
+    target: r.target,
+    turns: (r.turns as Turn[]) ?? [],
+    results: r.results,
+    startedAt: r.started_at ? new Date(r.started_at).toISOString() : null,
+    endedAt: r.ended_at ? new Date(r.ended_at).toISOString() : null,
+  }));
+  const people = members.map((m) => ({ id: m.id, name: m.name, color: m.color, icon: m.icon }));
+  const key = seasonKey(now);
+  const name = names.get(key);
+  return {
+    ...computeLeagueStats(games, people),
+    season: {
+      key,
+      ...(name ? { name } : {}),
+      ...computeLeagueStats(
+        games.filter((g) => seasonKey(g.finishedAt) === key),
+        people,
+      ),
+    },
+  };
+}
+
+/** Statystyki ze wszystkich gier i osobno z bieżącego sezonu (kwartału). */
+export interface LeagueStatsWithSeason extends LeagueStats {
+  season: LeagueStats & { key: string; name?: string };
 }
 
 /**
