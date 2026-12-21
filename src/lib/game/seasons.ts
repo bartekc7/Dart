@@ -13,6 +13,9 @@ export function seasonKey(at: string | Date): string {
   return `${y}-${Math.ceil(m / 3)}`;
 }
 
+/** Najdłuższa nazwa sezonu nadana przez organizatora. */
+export const MAX_SEASON_NAME = 30;
+
 const ROMAN = ["I", "II", "III", "IV"];
 const MONTHS = ["styczeń–marzec", "kwiecień–czerwiec", "lipiec–wrzesień", "październik–grudzień"];
 
@@ -25,6 +28,11 @@ function split(key: string): [number, number] {
 export function seasonTitle(key: string): string {
   const [y, q] = split(key);
   return `Sezon ${ROMAN[q - 1]} ${y}`;
+}
+
+/** Nazwa sezonu do wyświetlenia: nadana przez organizatora albo „Sezon IV 2026”. */
+export function seasonLabel(key: string, name?: string): string {
+  return name || seasonTitle(key);
 }
 
 /** „październik–grudzień”. */
@@ -43,6 +51,8 @@ export function seasonDaysLeft(now: Date): number {
 
 export interface SeasonSummary {
   key: string;
+  /** Nazwa nadana przez organizatora (brak = „Sezon IV 2026”). */
+  name?: string;
   /** Gry ligi w sezonie. */
   games: number;
   /** Sezon się skończył (ranking jest ostateczny). */
@@ -60,9 +70,15 @@ export function seasonRanking(history: GameRecord[], now: Date = new Date()): { 
 }
 
 /** Wszystkie sezony z grami, od najnowszego. `history` od najnowszej gry. */
-export function computeSeasons(history: GameRecord[], now: Date = new Date()): SeasonSummary[] {
+export function computeSeasons(
+  history: GameRecord[],
+  now: Date = new Date(),
+  names: Map<string, string> = new Map(),
+): SeasonSummary[] {
   const current = seasonKey(now);
   const bySeason = new Map<string, GameRecord[]>();
+  // Nazwany sezon bez gier (np. bieżący nazwany przed pierwszą grą) też jest na liście.
+  for (const key of names.keys()) if (key <= current) bySeason.set(key, []);
   for (const g of history.filter(valid)) {
     const key = seasonKey(g.finishedAt);
     bySeason.set(key, [...(bySeason.get(key) ?? []), g]);
@@ -75,6 +91,7 @@ export function computeSeasons(history: GameRecord[], now: Date = new Date()): S
     })
     .map(([key, games]) => ({
       key,
+      ...(names.get(key) ? { name: names.get(key) } : {}),
       games: games.length,
       done: key !== current,
       rows: key === current ? rankingWithTrend(games, Infinity) : ranking(games, Infinity),

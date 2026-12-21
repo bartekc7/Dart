@@ -3,7 +3,7 @@ import { MAX_NAME } from "../names";
 import { applyTurn, createGame, endGame, enoughPlayers, gameDuration, gameEnd, gameStart, isGameOver, MIN_PLAYERS, standings } from "../game/engine";
 import { computeForm, formGame, type FormGame, type PlayerForm } from "../game/form";
 import type { GameRecord, RankingRow } from "../game/history";
-import { computeSeasons, seasonKey, seasonRanking, type SeasonSummary } from "../game/seasons";
+import { computeSeasons, MAX_SEASON_NAME, seasonKey, seasonRanking, type SeasonSummary } from "../game/seasons";
 import { computeLeagueStats, type LeagueStats } from "../game/leagueStats";
 import { computeMonths, homeCard, titlesOf, type MonthCard, type MonthSummary } from "../game/monthly";
 import { computeProgress, type AchGame, type AchProgress } from "../game/achievements";
@@ -889,6 +889,8 @@ async function rankedGames(db: Db, leagueId: string, since?: Date): Promise<Game
 
 export interface LeagueRanking {
   rows: RankingRow[];
+  /** Nazwa bieżącego sezonu nadana przez organizatora (brak = „Sezon IV 2026”). */
+  seasonName?: string;
   /** Gry w bieżącym sezonie. */
   games: number;
   /** Klucz bieżącego sezonu („2026-4”). */
@@ -905,7 +907,31 @@ export async function leagueRanking(db: Db, leagueId: string, now: Date = new Da
   const anyGames =
     current.games > 0 ||
     (await db.query("select 1 from games where league_id = $1 limit 1", [leagueId])).rows.length > 0;
-  return { ...current, season: seasonKey(now), anyGames };
+  const season = seasonKey(now);
+  const name = (await seasonNames(db, leagueId)).get(season);
+  return { ...current, season, anyGames, ...(name ? { seasonName: name } : {}) };
+}
+
+async function seasonNames(db: Db, leagueId: string): Promise<Map<string, string>> {
+  const { rows } = await db.query("select season, name from season_names where league_id = $1", [leagueId]);
+  return new Map(rows.map((r) => [r.season as string, r.name as string]));
+}
+
+/** Organizator nadaje sezonowi nazwę (pusta = wraca domyślna „Sezon IV 2026”). */
+export async function setSeasonName(db: Db, me: Me, season: unknown, name: unknown) {
+  requireOrganizer(me);
+  if (typeof season !== "string" || !/^\d{4}-[1-4]$/.test(season)) throw new UserError("Nieznany sezon.");
+  const clean = typeof name === "string" ? name.trim().replace(/\s+/g, " ") : "";
+  if (clean.length > MAX_SEASON_NAME) throw new UserError(`Nazwa sezonu może mieć najwyżej ${MAX_SEASON_NAME} znaków.`);
+  if (!clean) {
+    await db.query("delete from season_names where league_id = $1 and season = $2", [me.league.id, season]);
+    return;
+  }
+  await db.query(
+    `insert into season_names (league_id, season, name) values ($1, $2, $3)
+     on conflict (league_id, season) do update set name = excluded.name`,
+    [me.league.id, season, clean],
+  );
 }
 
 /** Początek kwartału w UTC (bez strefy – tylko do zawężenia zapytania). */
@@ -916,7 +942,8 @@ function seasonStartGuess(now: Date): number {
 
 /** Wszystkie sezony ligi z rankingami, od najnowszego. */
 export async function leagueSeasons(db: Db, leagueId: string, now: Date = new Date()): Promise<SeasonSummary[]> {
-  return computeSeasons(await rankedGames(db, leagueId), now);
+  const [games, names] = await Promise.all([rankedGames(db, leagueId), seasonNames(db, leagueId)]);
+  return computeSeasons(games, now, names);
 }
 
 /** Przerwana gra znika z podglądu (np. „Zacznij nową grę” w trakcie). */

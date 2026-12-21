@@ -17,6 +17,7 @@ import {
   joinLeague,
   leagueRanking,
   leagueSeasons,
+  setSeasonName,
   liveGame,
   liveGames,
   listMembers,
@@ -670,6 +671,18 @@ describe.skipIf(!url)("liga w bazie", () => {
       [12, false, "Ola"],
       [11, true, "Ala"],
     ]);
+
+    // Organizator nazywa sezon; pusta nazwa wraca do domyślnej.
+    const cur = r.season;
+    await setSeasonName(db, me, cur, "  Zimowy   puchar ");
+    expect((await leagueRanking(db, me.league.id)).seasonName).toBe("Zimowy puchar");
+    expect((await leagueSeasons(db, me.league.id))[0].name).toBe("Zimowy puchar");
+    await setSeasonName(db, me, cur, "Puchar Mikołaja");
+    expect((await leagueRanking(db, me.league.id)).seasonName).toBe("Puchar Mikołaja");
+    await expect(setSeasonName(db, me, "2026-5", "X")).rejects.toThrow(/Nieznany sezon/);
+    await expect(setSeasonName(db, me, cur, "x".repeat(31))).rejects.toThrow(/najwyżej 30/);
+    await setSeasonName(db, me, cur, " ");
+    expect((await leagueRanking(db, me.league.id)).seasonName).toBeUndefined();
   });
 
   it("Gracz i Rozczarowanie miesiąca z historii gier (miesiące w czasie polskim)", async () => {

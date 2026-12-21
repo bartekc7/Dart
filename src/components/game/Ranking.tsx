@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useInactiveIds, usePlayerColors, usePlayerIcons } from "@/components/league/LeagueProvider";
 import { PlayerDot } from "@/components/ui/PlayerDot";
 import type { RankingRow } from "@/lib/game/history";
-import { seasonTitle } from "@/lib/game/seasons";
+import { seasonLabel } from "@/lib/game/seasons";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
 
@@ -18,11 +18,13 @@ export function Ranking({
   rows,
   myId,
   season,
+  seasonName,
   anyGames,
 }: {
   rows: RankingRow[];
   myId?: string;
   season: string;
+  seasonName?: string;
   anyGames: boolean;
 }) {
   const [info, setInfo] = useState(false);
@@ -54,8 +56,8 @@ export function Ranking({
             i
           </button>
         </span>
-        <Link href="/sezony" className="ml-auto text-sm font-semibold text-muted active:opacity-70">
-          {seasonTitle(season)} ›
+        <Link href="/sezony" className="ml-auto min-w-0 truncate text-sm font-semibold text-muted active:opacity-70">
+          {seasonLabel(season, seasonName)} ›
         </Link>
       </div>
       {info && <RankingInfo />}

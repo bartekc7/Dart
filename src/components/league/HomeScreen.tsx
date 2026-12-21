@@ -74,7 +74,7 @@ export function HomeScreen() {
         </div>
         <div className="flex flex-col gap-3 md:sticky md:top-4">
           {ranking.anyGames && <MonthHomeCard myId={me.member.id} version={ranking.rows.map((r) => `${r.id}:${r.games}:${r.wins}:${r.avgPlace}`).join()} />}
-          <Ranking rows={ranking.rows} myId={me.member.id} season={ranking.season} anyGames={ranking.anyGames} />
+          <Ranking rows={ranking.rows} myId={me.member.id} season={ranking.season} seasonName={ranking.seasonName} anyGames={ranking.anyGames} />
         </div>
       </div>
     </>

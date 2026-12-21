@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GameRecord } from "./history";
-import { computeSeasons, seasonDaysLeft, seasonKey, seasonMonths, seasonRanking, seasonTitle } from "./seasons";
+import { computeSeasons, seasonDaysLeft, seasonKey, seasonLabel, seasonMonths, seasonRanking, seasonTitle } from "./seasons";
 
 const game = (id: string, finishedAt: string, ...names: string[]): GameRecord => ({
   id,
@@ -57,5 +57,16 @@ describe("sezony", () => {
       ["2026-3", 1, true, "Ola"],
     ]);
     expect(seasons[1].rows[0].trend).toBeUndefined(); // zakończony sezon bez strzałek
+
+    // Nazwy od organizatora; nazwany sezon bez gier też jest na liście.
+    const named = computeSeasons(history, now, new Map([["2026-4", "Puchar Mikołaja"], ["2026-2", "Wiosna"]]));
+    expect(named.map((s) => [s.key, s.name, s.games])).toEqual([
+      ["2027-1", undefined, 1],
+      ["2026-4", "Puchar Mikołaja", 2],
+      ["2026-3", undefined, 1],
+      ["2026-2", "Wiosna", 0],
+    ]);
+    expect(seasonLabel("2026-4", "Puchar Mikołaja")).toBe("Puchar Mikołaja");
+    expect(seasonLabel("2026-4")).toBe("Sezon IV 2026");
   });
 });

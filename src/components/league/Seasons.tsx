@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { RankingTable } from "@/components/game/Ranking";
 import { PlayerDot } from "@/components/ui/PlayerDot";
 import { api } from "@/lib/api";
-import { seasonDaysLeft, seasonKey, seasonMonths, seasonTitle, type SeasonSummary } from "@/lib/game/seasons";
+import { MAX_SEASON_NAME, seasonDaysLeft, seasonKey, seasonLabel, seasonMonths, seasonTitle, type SeasonSummary } from "@/lib/game/seasons";
 import { useLeague, usePlayerColors, usePlayerIcons } from "./LeagueProvider";
 import { Loading } from "./StatusScreens";
 
@@ -17,8 +17,9 @@ function plural(n: number, one: string, few: string, many: string) {
 
 /** Ekran „Sezony”: ranking wybranego sezonu (kwartału) i archiwum poprzednich. */
 export function SeasonsView() {
-  const { state } = useLeague();
-  const myId = state.status === "ready" ? state.data.me?.member.id : undefined;
+  const { state, refresh } = useLeague();
+  const me = state.status === "ready" ? state.data.me : null;
+  const myId = me?.member.id;
   const colorOf = usePlayerColors();
   const iconOf = usePlayerIcons();
   const [seasons, setSeasons] = useState<SeasonSummary[] | null>(null);
@@ -56,8 +57,9 @@ export function SeasonsView() {
           ‹
         </button>
         <div className="flex-1 text-center leading-tight">
-          <p className="text-lg font-bold">{seasonTitle(s.key)}</p>
+          <p className="break-words text-lg font-bold">{seasonLabel(s.key, s.name)}</p>
           <p className="text-xs text-muted">
+            {s.name ? `${seasonTitle(s.key)} · ` : ""}
             {seasonMonths(s.key)} · {s.done ? "zakończony" : `trwa · ${left} ${plural(left, "dzień", "dni", "dni")} do końca`} ·{" "}
             {s.games} {plural(s.games, "gra", "gry", "gier")}
           </p>
@@ -66,6 +68,17 @@ export function SeasonsView() {
           ›
         </button>
       </nav>
+
+      {me?.member.isOrganizer && (
+        <SeasonName
+          key={s.key}
+          season={s}
+          onSaved={(list) => {
+            setSeasons(list);
+            void refresh();
+          }}
+        />
+      )}
 
       {s.rows.length > 0 ? (
         <RankingTable rows={s.rows} myId={myId} />
@@ -93,9 +106,9 @@ export function SeasonsView() {
                     }}
                     className={`flex w-full items-center gap-3 px-4 py-3 text-left active:opacity-70 ${x.key === s.key ? "bg-cream/10" : ""}`}
                   >
-                    <span className="w-32 shrink-0 whitespace-nowrap text-sm text-muted">{seasonTitle(x.key)}</span>
+                    <span className="w-32 shrink-0 break-words text-sm text-muted">{seasonLabel(x.key, x.name)}</span>
                     <span className="flex min-w-0 flex-1 items-center gap-1.5 text-sm font-semibold">
-                      🏆
+                      {champ ? "🏆" : <span className="font-normal text-muted">bez gier</span>}
                       {champ && <PlayerDot color={colorOf(champ.id)} icon={iconOf(champ.id)} />}
                       <span className="truncate">{champ?.name}</span>
                     </span>
@@ -108,5 +121,81 @@ export function SeasonsView() {
         </section>
       )}
     </>
+  );
+}
+
+/** Organizator nadaje sezonowi nazwę (pusta = domyślna „Sezon IV 2026”). */
+function SeasonName({ season, onSaved }: { season: SeasonSummary; onSaved: (list: SeasonSummary[]) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(season.name ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!editing) {
+    return (
+      <button
+        type="button"
+        onClick={() => setEditing(true)}
+        className="-mt-2 self-center rounded-full px-3 py-1 text-sm font-semibold text-muted ring-1 ring-line active:opacity-70"
+      >
+        ✏️ {season.name ? "Zmień nazwę sezonu" : "Nazwij sezon"}
+      </button>
+    );
+  }
+
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api<{ seasons: SeasonSummary[] }>("/api/league/seasons", {
+        body: { season: season.key, name },
+      });
+      onSaved(r.seasons);
+      setEditing(false);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+      className="-mt-2 flex flex-col gap-2 rounded-2xl bg-surface p-3 ring-1 ring-line"
+    >
+      <label htmlFor="season-name" className="text-sm font-semibold">
+        Nazwa sezonu
+      </label>
+      <input
+        id="season-name"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        maxLength={MAX_SEASON_NAME}
+        placeholder={seasonTitle(season.key)}
+        autoFocus
+        className="rounded-xl bg-surface-2 px-3 py-2.5 ring-1 ring-line"
+      />
+      <p className="text-xs text-muted">Puste pole przywraca „{seasonTitle(season.key)}”.</p>
+      {error && <p className="text-sm text-red">{error}</p>}
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            setName(season.name ?? "");
+            setEditing(false);
+          }}
+          className="rounded-xl bg-surface-2 py-2.5 font-semibold ring-1 ring-line active:opacity-70"
+        >
+          Anuluj
+        </button>
+        <button type="submit" disabled={busy} className="rounded-xl bg-cream py-2.5 font-bold text-board active:opacity-70 disabled:opacity-50">
+          Zapisz
+        </button>
+      </div>
+    </form>
   );
 }
