@@ -28,6 +28,7 @@ export function Ranking({
   anyGames: boolean;
 }) {
   const [info, setInfo] = useState(false);
+  const label = seasonLabel(season, seasonName);
   if (!anyGames) {
     return (
       <p className="rounded-2xl border border-dashed border-line p-4 text-center text-sm text-muted">
@@ -38,27 +39,25 @@ export function Ranking({
 
   return (
     <section aria-labelledby="ranking-title">
+      {/* Nazwa sezonu po lewej (prowadzi do Sezonów), zasady rankingu „i” po prawej. */}
       <div className="mb-2 flex items-center gap-2">
-        <span className="flex items-center gap-2">
-          <h2 id="ranking-title" className="text-sm font-semibold uppercase tracking-wider text-muted">
-            Ranking
-          </h2>
-          <button
-            type="button"
-            onClick={() => setInfo((v) => !v)}
-            aria-expanded={info}
-            aria-controls="ranking-info"
-            aria-label="Jak liczymy ranking?"
-            className={`flex size-6 items-center justify-center rounded-full font-serif text-sm font-bold italic ring-1 ring-line ${
-              info ? "bg-ink text-board" : "bg-surface text-muted"
-            }`}
-          >
-            i
-          </button>
-        </span>
-        <Link href="/sezony" className="ml-auto min-w-0 truncate text-sm font-semibold text-muted active:opacity-70">
-          {seasonLabel(season, seasonName)} ›
-        </Link>
+        <h2 id="ranking-title" className="min-w-0 text-sm font-semibold uppercase tracking-wider text-muted">
+          <Link href="/sezony" aria-label={`Ranking – ${label}. Wszystkie sezony`} className="block truncate active:opacity-70">
+            {label} ›
+          </Link>
+        </h2>
+        <button
+          type="button"
+          onClick={() => setInfo((v) => !v)}
+          aria-expanded={info}
+          aria-controls="ranking-info"
+          aria-label="Jak liczymy ranking?"
+          className={`ml-auto flex size-6 shrink-0 items-center justify-center rounded-full font-serif text-sm font-bold italic ring-1 ring-line ${
+            info ? "bg-ink text-board" : "bg-surface text-muted"
+          }`}
+        >
+          i
+        </button>
       </div>
       {info && <RankingInfo />}
       {rows.length > 0 ? (
