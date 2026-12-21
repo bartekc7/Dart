@@ -5,21 +5,30 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useInactiveIds, usePlayerColors, usePlayerIcons } from "@/components/league/LeagueProvider";
 import { PlayerDot } from "@/components/ui/PlayerDot";
-import { RANKING_GAMES, type RankingRow } from "@/lib/game/history";
+import type { RankingRow } from "@/lib/game/history";
+import { seasonLabel } from "@/lib/game/seasons";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
 
 /** Nazwa gracza: zamiast ucinać „…”, długa nazwa przechodzi do drugiej linii. */
 const NAME = "break-words leading-tight line-clamp-2 max-[374px]:text-sm";
 
-/** Ranking graczy ligi z ostatnich gier. */
-export function Ranking({ rows, myId }: { rows: RankingRow[]; myId?: string }) {
-  const colorOf = usePlayerColors();
-  const iconOf = usePlayerIcons();
-  const inactive = useInactiveIds();
-  const router = useRouter();
+/** Ranking bieżącego sezonu na ekranie głównym. */
+export function Ranking({
+  rows,
+  myId,
+  season,
+  seasonName,
+  anyGames,
+}: {
+  rows: RankingRow[];
+  myId?: string;
+  season: string;
+  seasonName?: string;
+  anyGames: boolean;
+}) {
   const [info, setInfo] = useState(false);
-  if (rows.length === 0) {
+  if (!anyGames) {
     return (
       <p className="rounded-2xl border border-dashed border-line p-4 text-center text-sm text-muted">
         Tu pojawi się ranking, gdy rozegracie pierwszą grę.
@@ -47,8 +56,43 @@ export function Ranking({ rows, myId }: { rows: RankingRow[]; myId?: string }) {
             i
           </button>
         </span>
+        <Link href="/sezony" className="ml-auto min-w-0 truncate text-sm font-semibold text-muted active:opacity-70">
+          {seasonLabel(season, seasonName)} ›
+        </Link>
       </div>
       {info && <RankingInfo />}
+      {rows.length > 0 ? (
+        <RankingTable rows={rows} myId={myId} />
+      ) : (
+        <p className="rounded-2xl border border-dashed border-line p-4 text-center text-sm text-muted">
+          Nowy sezon! Ranking pojawi się po pierwszej grze.
+        </p>
+      )}
+      <div className="mt-1 grid grid-cols-2 gap-2">
+        <Link
+          href="/statystyki"
+          className="rounded-xl bg-surface py-2.5 text-center text-sm font-semibold ring-1 ring-line active:opacity-70"
+        >
+          📊 Statystyki ligi
+        </Link>
+        <Link
+          href="/historia"
+          className="rounded-xl bg-surface py-2.5 text-center text-sm font-semibold ring-1 ring-line active:opacity-70"
+        >
+          🕑 Historia gier
+        </Link>
+      </div>
+    </section>
+  );
+}
+
+/** Tabela rankingu (medale, gry, wygrane, średnie miejsce); dotknięcie gracza otwiera jego kartę. */
+export function RankingTable({ rows, myId }: { rows: RankingRow[]; myId?: string }) {
+  const colorOf = usePlayerColors();
+  const iconOf = usePlayerIcons();
+  const inactive = useInactiveIds();
+  const router = useRouter();
+  return (
       <table className="w-full table-fixed border-separate border-spacing-y-1.5 text-left">
         <thead className="text-xs text-muted">
           <tr>
@@ -106,21 +150,6 @@ export function Ranking({ rows, myId }: { rows: RankingRow[]; myId?: string }) {
           })}
         </tbody>
       </table>
-      <div className="mt-1 grid grid-cols-2 gap-2">
-        <Link
-          href="/statystyki"
-          className="rounded-xl bg-surface py-2.5 text-center text-sm font-semibold ring-1 ring-line active:opacity-70"
-        >
-          📊 Statystyki ligi
-        </Link>
-        <Link
-          href="/historia"
-          className="rounded-xl bg-surface py-2.5 text-center text-sm font-semibold ring-1 ring-line active:opacity-70"
-        >
-          🕑 Historia gier
-        </Link>
-      </div>
-    </section>
   );
 }
 
@@ -131,8 +160,9 @@ function RankingInfo() {
       <p className="mb-1.5 font-bold">Jak liczymy ranking?</p>
       <ul className="flex list-disc flex-col gap-1 pl-4 text-muted">
         <li>
-          Liczy się <b className="text-ink">{RANKING_GAMES} ostatnich gier ligi</b>. Gry 1 na 1 i treningi się nie
-          liczą.
+          Liczą się <b className="text-ink">wszystkie gry ligi z bieżącego sezonu</b>. Sezon to kwartał
+          (styczeń–marzec, kwiecień–czerwiec, lipiec–wrzesień, październik–grudzień). Nowy sezon zaczyna ranking od
+          zera, a poprzednie zostają w „Sezonach”. Gry 1 na 1 i treningi się nie liczą.
         </li>
         <li>
           W każdej grze miejsca zajmuje się w kolejności schodzenia do zera. Kto nie zszedł, jest za nimi – wyżej ten,

@@ -220,6 +220,13 @@ create index if not exists server_errors_at on server_errors (at desc);
 -- statystyki) i telefony gracza (lista graczy, usuwanie).
 create index if not exists game_results_member on game_results (member_id);
 create index if not exists devices_member on devices (member_id);
+-- Nazwy sezonów (kwartałów) nadane przez organizatora; bez nazwy – „Sezon IV 2026”.
+create table if not exists season_names (
+  league_id text not null references leagues(id) on delete cascade,
+  season text not null,
+  name text not null,
+  primary key (league_id, season)
+);
 -- Wersja schematu: gdy się zgadza, przy starcie nie trzeba nic zakładać ani naprawiać.
 create table if not exists schema_meta (
   key text primary key,

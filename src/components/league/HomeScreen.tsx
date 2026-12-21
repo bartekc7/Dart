@@ -13,6 +13,7 @@ import { Welcome } from "./Welcome";
 import { WhatsNewPopup } from "@/components/WhatsNew";
 import { DuelBanner } from "@/components/duel/DuelHome";
 import { MonthHomeCard } from "./PlayerOfMonth";
+import { seasonKey } from "@/lib/game/seasons";
 
 export function HomeScreen() {
   const { state } = useLeague();
@@ -24,7 +25,13 @@ export function HomeScreen() {
       </>
     );
   }
-  const { me, ranking, myGames } = state.data;
+  const { me, myGames } = state.data;
+  // Kopia ligi z telefonu sprzed sezonów nie ma `season`/`anyGames` – uzupełniamy do odświeżenia.
+  const ranking = {
+    ...state.data.ranking,
+    season: state.data.ranking.season ?? seasonKey(new Date()),
+    anyGames: state.data.ranking.anyGames ?? state.data.ranking.rows.length > 0,
+  };
   if (!me) {
     return (
       <>
@@ -66,8 +73,8 @@ export function HomeScreen() {
           </div>
         </div>
         <div className="flex flex-col gap-3 md:sticky md:top-4">
-          {ranking.rows.length > 0 && <MonthHomeCard myId={me.member.id} version={ranking.rows.map((r) => `${r.id}:${r.games}:${r.wins}:${r.avgPlace}`).join()} />}
-          <Ranking rows={ranking.rows} myId={me.member.id} />
+          {ranking.anyGames && <MonthHomeCard myId={me.member.id} version={ranking.rows.map((r) => `${r.id}:${r.games}:${r.wins}:${r.avgPlace}`).join()} />}
+          <Ranking rows={ranking.rows} myId={me.member.id} season={ranking.season} seasonName={ranking.seasonName} anyGames={ranking.anyGames} />
         </div>
       </div>
     </>
