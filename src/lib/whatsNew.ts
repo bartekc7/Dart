@@ -16,7 +16,7 @@ export const RELEASES: WhatsNewRelease[] = [
       {
         icon: "🏆",
         title: "Sezony w rankingu",
-        text: "Ranking liczy teraz wszystkie gry z bieżącego sezonu, a nie tylko 10 ostatnich. Sezon to kwartał: obecny trwa do końca grudnia, a 1 stycznia rusza nowy i ranking zaczyna się od zera. Wyniki poprzednich sezonów nie znikają – dotknij nazwy sezonu przy nagłówku Ranking, żeby je zobaczyć. Organizator może tam też nadać sezonowi własną nazwę.",
+        text: "Ranking liczy teraz wszystkie gry z bieżącego sezonu, a nie tylko 10 ostatnich. Sezon to kwartał: obecny trwa do końca grudnia, a 1 stycznia rusza nowy i ranking zaczyna się od zera. Wyniki poprzednich sezonów nie znikają – dotknij nazwy sezonu nad rankingiem, żeby je zobaczyć. Organizator może tam też nadać sezonowi własną nazwę.",
       },
     ],
   },
