@@ -33,6 +33,7 @@ import {
   clearLeague,
   recoverWithCode,
   setEntryMode,
+  setOrderMode,
   whoAmI,
   leagueAchievements,
   setMemberLook,
@@ -120,6 +121,16 @@ describe.skipIf(!url)("liga w bazie", () => {
     await setEntryMode(db, me, "darts");
     expect((await requireMe(db, bartek)).league.entryMode).toBe("darts");
     await setEntryMode(db, me, "sum");
+  });
+
+  it("kolejność rzucania ustawia tylko organizator", async () => {
+    const me = await requireMe(db, ania);
+    expect(me.league.orderMode).toBe("reverse");
+    await expect(setOrderMode(db, await requireMe(db, bartek), "ranking")).rejects.toThrow(/organizator/);
+    await expect(setOrderMode(db, me, "xyz")).rejects.toThrow(/Nieznany/);
+    await setOrderMode(db, me, "ranking");
+    expect((await requireMe(db, bartek)).league.orderMode).toBe("ranking");
+    await setOrderMode(db, me, "reverse");
   });
 
   it("kod odzyskiwania przywraca organizatora na nowym telefonie", async () => {

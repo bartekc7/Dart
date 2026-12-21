@@ -2,7 +2,7 @@ import { AppHeader } from "@/components/ui/AppHeader";
 import { InstallGuide } from "@/components/InstallGuide";
 import { ThemePicker } from "@/components/ThemePicker";
 import { FestivePicker } from "@/components/FestivePicker";
-import { EntryModePicker } from "@/components/EntryModePicker";
+import { EntryModePicker, OrderModePicker } from "@/components/EntryModePicker";
 import { DartInputPicker } from "@/components/DartInputPicker";
 import { VoicePicker } from "@/components/VoicePicker";
 import { VoiceInputPicker } from "@/components/VoiceInputPicker";
@@ -18,6 +18,7 @@ export default function OptionsPage() {
       <WhatsNewLink />
       <MyName />
       <EntryModePicker />
+      <OrderModePicker />
       <DartInputPicker />
       <VoiceInputPicker />
       <VoicePicker />

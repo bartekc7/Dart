@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useLeague } from "@/components/league/LeagueProvider";
+import { useLeague, useOrderMode, useRankingRows } from "@/components/league/LeagueProvider";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { api } from "@/lib/api";
 import { enoughPlayers, formatDuration, gameDuration, rematch, standings, undoLastTurn } from "@/lib/game/engine";
+import { orderPlayers } from "@/lib/game/order";
 import type { GameState } from "@/lib/game/types";
 import { FinalStandings, GameStats } from "./FinalStandings";
 import { GameAchievements } from "@/components/achievements/GameAchievements";
@@ -65,6 +66,18 @@ export function ResultsView({
   const winner = table[0];
   const duration = gameDuration(game);
   const canRematch = enoughPlayers(game.players.length);
+  const orderMode = useOrderMode();
+  const rankingRows = useRankingRows();
+
+  // Rewanż: w kolejności „dowolnej” zaczyna następny gracz; wg rankingu – kolejność z rankingu po tej grze.
+  function startRematch() {
+    const next = rematch(game);
+    if (orderMode !== "manual") {
+      const order = orderPlayers(next.players.map((p) => p.id), rankingRows, orderMode);
+      next.players = order.map((id) => next.players.find((p) => p.id === id)!);
+    }
+    onChange({ ...next, waiting: true });
+  }
 
   return (
     <main className="flex flex-1 flex-col gap-4">
@@ -85,7 +98,7 @@ export function ResultsView({
       <div className="mt-auto flex flex-col gap-2 pt-2">
         {/* Rewanż tylko w składzie, który może zagrać (stare gry 1–2 osobowe: od nowa). */}
         <div className={`grid gap-2 ${canRematch ? "grid-cols-2" : "grid-cols-1"}`}>
-          {canRematch && <Button onClick={() => onChange({ ...rematch(game), waiting: true })}>Rewanż</Button>}
+          {canRematch && <Button onClick={startRematch}>Rewanż</Button>}
           <Button variant={canRematch ? "secondary" : "primary"} onClick={() => onChange(null)}>
             Nowa gra
           </Button>

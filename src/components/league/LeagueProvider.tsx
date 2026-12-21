@@ -6,6 +6,7 @@ import { playerColor } from "@/lib/colors";
 import { loadLeagueCache, saveLeagueCache, stateAfterFailure, type LoadState } from "@/lib/leagueCache";
 import { withRetry } from "@/lib/retry";
 import type { RankingRow } from "@/lib/game/history";
+import type { OrderMode } from "@/lib/game/order";
 import type { EntryMode } from "@/lib/game/types";
 import type { Me, Member, MyGame } from "@/lib/server/league";
 
@@ -121,6 +122,18 @@ export function usePlayerIcons(): (id: string | undefined) => string | null {
 export function useEntryMode(): EntryMode {
   const { state } = useLeague();
   return state.status === "ready" ? (state.data.me?.league.entryMode ?? "sum") : "sum";
+}
+
+/** Kolejność rzucania w nowej grze (ustawia organizator). Domyślnie od najsłabszych. */
+export function useOrderMode(): OrderMode {
+  const { state } = useLeague();
+  return state.status === "ready" ? (state.data.me?.league.orderMode ?? "reverse") : "reverse";
+}
+
+/** Ranking ligi (jak na ekranie głównym), od najlepszego. */
+export function useRankingRows(): RankingRow[] {
+  const { state } = useLeague();
+  return state.status === "ready" ? state.data.ranking.rows : [];
 }
 
 /** Id nieaktywnych graczy ligi (do wyszarzenia w rankingu). */

@@ -111,6 +111,8 @@ alter table live_games add column if not exists cancelled boolean not null defau
 -- Potwierdzanie udziału: kto zebrał graczy, kto musi potwierdzić, kto potwierdził/odmówił (null = gra sprzed tej zasady).
 alter table live_games add column if not exists lobby jsonb;
 alter table leagues add column if not exists entry_mode text not null default 'sum';
+-- Kolejność rzucania w nowej grze: manual (wybór/losowanie), ranking (jak w F1), reverse (od najsłabszego).
+alter table leagues add column if not exists order_mode text not null default 'reverse';
 alter table leagues add column if not exists recovery_hash text;
 -- Usunięty gracz, który ma rozegrane gry, zostaje nieaktywny: znika z list, a jego wyniki zostają.
 alter table members add column if not exists active boolean not null default true;
