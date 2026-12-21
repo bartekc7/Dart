@@ -16,7 +16,7 @@ export const RELEASES: WhatsNewRelease[] = [
       {
         icon: "🎄",
         title: "Świąteczny wygląd",
-        text: "Do Trzech Króli aplikacja jest w zimowych, choinkowych kolorach, logo ma czapkę Mikołaja, a przy wczytywaniu bałwan robi unik przed rzutką. Przy czekaniu na graczy i na wynikach pada śnieg. Nie podoba się? Wyłączysz to w Opcjach › Motyw świąteczny.",
+        text: "Do Trzech Króli aplikacja jest w zimowych, choinkowych kolorach, logo ma czapkę Mikołaja, a przy wczytywaniu bałwan robi unik przed rzutką. Przy czekaniu na graczy, w podglądzie gry i na wynikach pada śnieg. Nie podoba się? Wyłączysz to w Opcjach › Motyw świąteczny.",
       },
     ],
   },

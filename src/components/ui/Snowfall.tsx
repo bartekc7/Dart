@@ -1,5 +1,5 @@
 /**
- * Delikatnie padający śnieg nad ekranem (czekanie na graczy, wyniki po grze).
+ * Delikatnie padający śnieg nad ekranem (czekanie na graczy, podgląd gry, wyniki po grze).
  * Rysowany zawsze, widoczny tylko w motywie świątecznym (CSS: :root[data-festive] .snowfall),
  * nie łapie dotknięć, przy ograniczonym ruchu znika.
  */
