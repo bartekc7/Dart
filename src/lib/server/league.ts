@@ -2,7 +2,8 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { MAX_NAME } from "../names";
 import { applyTurn, createGame, endGame, enoughPlayers, gameDuration, gameEnd, gameStart, isGameOver, MIN_PLAYERS, standings } from "../game/engine";
 import { computeForm, formGame, type FormGame, type PlayerForm } from "../game/form";
-import { rankingWithTrend, RANKING_GAMES, type GameRecord, type RankingRow } from "../game/history";
+import type { GameRecord, RankingRow } from "../game/history";
+import { computeSeasons, seasonKey, seasonRanking, type SeasonSummary } from "../game/seasons";
 import { computeLeagueStats, type LeagueStats } from "../game/leagueStats";
 import { computeMonths, homeCard, titlesOf, type MonthCard, type MonthSummary } from "../game/monthly";
 import { computeProgress, type AchGame, type AchProgress } from "../game/achievements";
@@ -860,17 +861,17 @@ export async function leagueGames(db: Db, leagueId: string, limit = HISTORY_GAME
   return [...games.values()];
 }
 
-export async function leagueRanking(db: Db, leagueId: string): Promise<{ rows: RankingRow[]; games: number }> {
+/** Gry ligi (co najmniej dwóch graczy) z miejscami, od najnowszej; `since` – tylko od tej chwili. */
+async function rankedGames(db: Db, leagueId: string, since?: Date): Promise<GameRecord[]> {
   const { rows } = await db.query(
-    `with recent as (
+    `with ranked as (
        select g.id, g.target, g.finished_at from games g
-        where g.league_id = $1
-          and (select count(*) from game_results r where r.game_id = g.id) > 1
-        order by g.finished_at desc limit $2)
-     select recent.id, recent.target, recent.finished_at, r.member_id, m.name, r.place
-       from recent join game_results r on r.game_id = recent.id join members m on m.id = r.member_id
-      order by recent.finished_at desc, r.place`,
-    [leagueId, RANKING_GAMES + 1],
+        where g.league_id = $1 and ($2::timestamptz is null or g.finished_at >= $2)
+          and (select count(*) from game_results r where r.game_id = g.id) > 1)
+     select ranked.id, ranked.target, ranked.finished_at, r.member_id, m.name, r.place
+       from ranked join game_results r on r.game_id = ranked.id join members m on m.id = r.member_id
+      order by ranked.finished_at desc, ranked.id, r.place`,
+    [leagueId, since ?? null],
   );
   const games = new Map<string, GameRecord>();
   for (const r of rows) {
@@ -883,8 +884,39 @@ export async function leagueRanking(db: Db, leagueId: string): Promise<{ rows: R
     g.results.push({ id: r.member_id, name: r.name, place: r.place });
     games.set(r.id, g);
   }
-  const history = [...games.values()];
-  return { rows: rankingWithTrend(history), games: Math.min(history.length, RANKING_GAMES) };
+  return [...games.values()];
+}
+
+export interface LeagueRanking {
+  rows: RankingRow[];
+  /** Gry w bieżącym sezonie. */
+  games: number;
+  /** Klucz bieżącego sezonu („2026-4”). */
+  season: string;
+  /** Liga ma jakiekolwiek gry (także z poprzednich sezonów). */
+  anyGames: boolean;
+}
+
+/** Ranking bieżącego sezonu (kwartał w czasie polskim): wszystkie jego gry. */
+export async function leagueRanking(db: Db, leagueId: string, now: Date = new Date()): Promise<LeagueRanking> {
+  // Z zapasem dwóch dni (strefa czasowa); dokładny podział na sezony robi seasonRanking.
+  const history = await rankedGames(db, leagueId, new Date(seasonStartGuess(now) - 2 * 86_400_000));
+  const current = seasonRanking(history, now);
+  const anyGames =
+    current.games > 0 ||
+    (await db.query("select 1 from games where league_id = $1 limit 1", [leagueId])).rows.length > 0;
+  return { ...current, season: seasonKey(now), anyGames };
+}
+
+/** Początek kwartału w UTC (bez strefy – tylko do zawężenia zapytania). */
+function seasonStartGuess(now: Date): number {
+  const q = Math.floor(now.getUTCMonth() / 3) * 3;
+  return Date.UTC(now.getUTCFullYear(), q, 1);
+}
+
+/** Wszystkie sezony ligi z rankingami, od najnowszego. */
+export async function leagueSeasons(db: Db, leagueId: string, now: Date = new Date()): Promise<SeasonSummary[]> {
+  return computeSeasons(await rankedGames(db, leagueId), now);
 }
 
 /** Przerwana gra znika z podglądu (np. „Zacznij nową grę” w trakcie). */

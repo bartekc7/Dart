@@ -16,6 +16,7 @@ import {
   deleteLiveGame,
   joinLeague,
   leagueRanking,
+  leagueSeasons,
   liveGame,
   liveGames,
   listMembers,
@@ -633,6 +634,42 @@ describe.skipIf(!url)("liga w bazie", () => {
     expect(fresh - old).toBeGreaterThan(50 * 60 * 1000);
     await requireMe(db, tel);
     expect(await seen()).toBe(fresh);
+  });
+
+  it("ranking bieżącego sezonu (kwartał) i archiwum sezonów", async () => {
+    const tel = newDeviceToken();
+    await createLeague(db, tel, "Sezony", "Ala");
+    const me = await requireMe(db, tel);
+    const ola = await addMember(db, me, "Ola");
+    const ela = await addMember(db, me, "Ela");
+    const players = [me.member.id, ola.id, ela.id];
+    // Ala wygrywa wszystko w poprzednim sezonie, Ola w bieżącym.
+    const old = Array.from({ length: 11 }, (_, i) => `sez-s${i}`);
+    for (const id of old) await saveC(db, me, { id, target: 101, players, turns: [101, 50, 101].map((s) => ({ scored: s })) });
+    await db.query(
+      `update games set finished_at = date_trunc('quarter', now() at time zone 'Europe/Warsaw') at time zone 'Europe/Warsaw' - interval '1 minute'
+        where id = any($1)`,
+      [old],
+    );
+    let r = await leagueRanking(db, me.league.id);
+    expect(r).toMatchObject({ games: 0, rows: [], anyGames: true });
+
+    const now = Array.from({ length: 12 }, (_, i) => `sez-n${i}`);
+    for (const id of now)
+      await saveC(db, me, { id, target: 101, players: [ola.id, me.member.id, ela.id], turns: [101, 50, 101].map((s) => ({ scored: s })) });
+    r = await leagueRanking(db, me.league.id);
+    expect(r.games).toBe(12); // wszystkie gry sezonu, nie tylko 10 ostatnich
+    expect(r.rows.map((x) => [x.name, x.games, x.wins])).toEqual([
+      ["Ola", 12, 12],
+      ["Ela", 12, 0],
+      ["Ala", 12, 0],
+    ]);
+
+    const seasons = await leagueSeasons(db, me.league.id);
+    expect(seasons.map((s) => [s.games, s.done, s.rows[0].name])).toEqual([
+      [12, false, "Ola"],
+      [11, true, "Ala"],
+    ]);
   });
 
   it("Gracz i Rozczarowanie miesiąca z historii gier (miesiące w czasie polskim)", async () => {

@@ -8,14 +8,15 @@ import { withRetry } from "@/lib/retry";
 import type { RankingRow } from "@/lib/game/history";
 import type { OrderMode } from "@/lib/game/order";
 import type { EntryMode } from "@/lib/game/types";
-import type { Me, Member, MyGame } from "@/lib/server/league";
+import type { LeagueRanking, Me, Member, MyGame } from "@/lib/server/league";
+import { seasonKey } from "@/lib/game/seasons";
 
 export interface LeagueData {
   me: Me | null;
   members: Member[];
   /** Usunięci gracze z grami: wyszarzeni, nie do wyboru w nowej grze. */
   inactive: Member[];
-  ranking: { rows: RankingRow[]; games: number };
+  ranking: LeagueRanking;
   myGames: MyGame[];
 }
 
@@ -23,7 +24,7 @@ type State = LoadState<LeagueData>;
 
 const LeagueContext = createContext<{ state: State; refresh: () => Promise<void> } | null>(null);
 
-const EMPTY: LeagueData = { me: null, members: [], inactive: [], ranking: { rows: [], games: 0 }, myGames: [] };
+const EMPTY: LeagueData = { me: null, members: [], inactive: [], ranking: { rows: [], games: 0, season: seasonKey(new Date()), anyGames: false }, myGames: [] };
 
 /** Co ile ponawiać wczytanie, gdy pokazujemy ostatnie znane dane. */
 const OFFLINE_RETRY_MS = 15_000;

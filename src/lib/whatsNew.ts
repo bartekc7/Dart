@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-21-2",
+    date: "21 grudnia",
+    items: [
+      {
+        icon: "🏆",
+        title: "Sezony w rankingu",
+        text: "Ranking liczy teraz wszystkie gry z bieżącego sezonu, a nie tylko 10 ostatnich. Sezon to kwartał: obecny trwa do końca grudnia, a 1 stycznia rusza nowy i ranking zaczyna się od zera. Wyniki poprzednich sezonów nie znikają – dotknij nazwy sezonu przy nagłówku Ranking, żeby je zobaczyć.",
+      },
+    ],
+  },
+  {
     id: "2026-12-21",
     date: "21 grudnia",
     items: [
