@@ -101,6 +101,7 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
 
   return (
     <div className="flex flex-col gap-4">
+      <Snowfall />
       <section
         aria-live="polite"
         className="rounded-3xl px-4 py-4 text-center text-white"
