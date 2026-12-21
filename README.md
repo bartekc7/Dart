@@ -27,7 +27,8 @@ TEST_DATABASE_URL=postgres://... npm test
   wejściu liga otwiera się sama.
 - **Nowy telefon**: organizator dotyka gracza i wysyła mu link „Nowy telefon” (działa raz, 48 h).
 - Organizator może dodać gracza bez telefonu i przekazać rolę organizatora.
-- Gry i ranking (ostatnie 10 gier) są wspólne dla całej ligi.
+- Gry i ranking są wspólne dla całej ligi. Ranking liczy wszystkie gry bieżącego sezonu (kwartału);
+  poprzednie sezony zostają do wglądu.
 
 ## Podgląd na żywo
 
