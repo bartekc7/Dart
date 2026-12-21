@@ -14,6 +14,7 @@ bash scripts/check.sh            # instaluje zależności, startuje Postgresa, l
 su postgres -c "createdb dart_dev" 2>/dev/null || true
 export DATABASE_URL=postgres://postgres:postgres@localhost:5432/dart_dev
 npm run dev > /tmp/dev.log 2>&1 &
+echo $! > /tmp/dev.pid
 until curl -s -o /dev/null localhost:3000; do sleep 1; done
 ```
 
@@ -59,4 +60,4 @@ Dla każdej zmiany:
 3. Sprawdź mały ekran (iPhone SE) i oba motywy, jeśli zmiana dotyczy wyglądu.
 4. Pokaż wynik: zrzut ekranu (do `/mnt/project-files/gra/<temat>/`, jeśli jest dostępny) albo wyjście, plus `errors` z konsoli.
 
-Na koniec zatrzymaj tylko swój serwer: `pkill -f "next dev"`.
+Na koniec zatrzymaj tylko swój serwer: `kill "$(cat /tmp/dev.pid)"`.
