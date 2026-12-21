@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { PlayerDot } from "@/components/ui/PlayerDot";
 import { api } from "@/lib/api";
 import { playerColor } from "@/lib/colors";
-import type { MemberStats } from "@/lib/server/league";
+import type { MemberScores, MemberStats } from "@/lib/server/league";
 import { useLeague } from "./LeagueProvider";
 import { FormCard } from "./FormCard";
 import { HitMap } from "./HitMap";
@@ -13,15 +13,20 @@ import { Loading } from "./StatusScreens";
 import { AchievementsTile } from "@/components/achievements/AchievementsTile";
 import { RecordsTile } from "@/components/achievements/RecordsTile";
 import { MonthTitlesTile } from "./PlayerOfMonth";
+import { EmptySeason, ScopeToggle, type Scope } from "./ScopeToggle";
 
 const num = (n: number, digits = 1) => n.toFixed(digits).replace(".", ",");
 
-/** Karta gracza: wyniki i statystyki ze wszystkich gier ligowych. */
+/**
+ * Karta gracza: wyniki, tarcza i ostatnie gry z bieżącego sezonu albo ze wszystkich gier
+ * (przełącznik). Wyróżnienia, forma, rekordy i osiągnięcia zawsze z całej historii.
+ */
 export function PlayerCard({ id }: { id: string }) {
   const { state } = useLeague();
   const myId = state.status === "ready" ? state.data.me?.member.id : undefined;
   const [stats, setStats] = useState<MemberStats | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [scope, setScope] = useState<Scope>("season");
 
   useEffect(() => {
     let alive = true;
@@ -37,13 +42,14 @@ export function PlayerCard({ id }: { id: string }) {
   if (!stats) return <Loading />;
 
   const color = playerColor(stats.color);
+  const shown: MemberScores = scope === "season" ? stats.season : stats;
   const tiles: { label: string; value: string }[] = [
-    { label: "Gry", value: String(stats.games) },
-    { label: "Wygrane", value: String(stats.wins) },
-    { label: "Śr. miejsce", value: stats.avgPlace === null ? "–" : num(stats.avgPlace) },
-    { label: "Śr. na serię", value: stats.series ? num(stats.avgPerSeries) : "–" },
-    { label: "Najlepsza seria", value: stats.series ? String(stats.bestSeries) : "–" },
-    { label: "Przekroczenia", value: String(stats.busts) },
+    { label: "Gry", value: String(shown.games) },
+    { label: "Wygrane", value: String(shown.wins) },
+    { label: "Śr. miejsce", value: shown.avgPlace === null ? "–" : num(shown.avgPlace) },
+    { label: "Śr. na serię", value: shown.series ? num(shown.avgPerSeries) : "–" },
+    { label: "Najlepsza seria", value: shown.series ? String(shown.bestSeries) : "–" },
+    { label: "Przekroczenia", value: String(shown.busts) },
   ];
 
   return (
@@ -70,21 +76,30 @@ export function PlayerCard({ id }: { id: string }) {
         </p>
       ) : (
         <>
-          <section aria-label="Statystyki" className="grid grid-cols-3 gap-2">
-            {tiles.map((t) => (
-              <div key={t.label} className="flex flex-col items-center rounded-2xl bg-surface px-2 py-3 text-center ring-1 ring-line">
-                <span className="font-mono text-2xl font-bold tabular-nums">{t.value}</span>
-                <span className="mt-0.5 text-xs leading-tight text-muted">{t.label}</span>
-              </div>
-            ))}
-          </section>
-          <p className="-mt-3 text-xs text-muted">Ze wszystkich gier ligowych (bez gier w pojedynkę).</p>
+          <ScopeToggle scope={scope} onChange={setScope} season={stats.season} />
+          {shown.games === 0 ? (
+            <EmptySeason onAll={() => setScope("all")} />
+          ) : (
+            <section aria-label="Statystyki" className="grid grid-cols-3 gap-2">
+              {tiles.map((t) => (
+                <div key={t.label} className="flex flex-col items-center rounded-2xl bg-surface px-2 py-3 text-center ring-1 ring-line">
+                  <span className="font-mono text-2xl font-bold tabular-nums">{t.value}</span>
+                  <span className="mt-0.5 text-xs leading-tight text-muted">{t.label}</span>
+                </div>
+              ))}
+            </section>
+          )}
+          {shown.games > 0 && (
+            <>
+              <HitMap hits={shown.hits} games={shown.hitGames} />
+              <MyGames games={shown.recent} title={scope === "season" ? "Ostatnie gry w sezonie" : "Ostatnie gry"} />
+            </>
+          )}
+          <h3 className="-mb-3 text-sm font-semibold uppercase tracking-wider text-muted">Z całej historii</h3>
           <MonthTitlesTile titles={stats.monthTitles} />
           {stats.form && <FormCard form={stats.form} source="liga i 1 na 1" own={stats.id === myId} />}
           <RecordsTile memberId={stats.id} />
           <AchievementsTile memberId={stats.id} />
-          <HitMap hits={stats.hits} games={stats.hitGames} />
-          <MyGames games={stats.recent} title="Ostatnie gry" />
         </>
       )}
     </>
