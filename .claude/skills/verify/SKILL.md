@@ -10,7 +10,7 @@ Działa w sesji chmurowej ze świeżego klonu, bez ekranu i tylko na danych test
 ## 1. Baza i serwer
 
 ```bash
-bash scripts/check.sh            # instaluje zależności, startuje Postgresa, lint/testy/build
+bash scripts/check.sh --setup    # tylko zależności i Postgres; pełny check.sh raz, na końcu pracy
 su postgres -c "createdb dart_dev" 2>/dev/null || true
 export DATABASE_URL=postgres://postgres:postgres@localhost:5432/dart_dev
 npm run dev > /tmp/dev.log 2>&1 &
@@ -45,7 +45,7 @@ Playwright jest zainstalowany (`require('playwright')`, `chromium.launch()` bez 
 ```js
 const { chromium, devices } = require('playwright');
 const b = await chromium.launch();
-const ctx = await b.newContext({ ...devices['iPhone 13'] });   // też 'iPhone SE' i tryb jasny
+const ctx = await b.newContext({ ...devices['iPhone 13'] });   // przy zmianie wyglądu też 'iPhone SE' i tryb jasny
 await ctx.addCookies([{ name: 'dart_device', value: TOKEN, domain: 'localhost', path: '/' }]);
 const p = await ctx.newPage();
 const errors = []; p.on('pageerror', e => errors.push(e.message));
@@ -57,7 +57,7 @@ Dla każdej zmiany:
 
 1. Przejdź dokładnie ścieżkę, którą zmieniłeś (dotknięcia, wpisanie serii, wynik).
 2. Spróbuj czegoś, co powinno się nie udać (np. przekroczenie celu = bust, akcja organizatora z telefonu zwykłego gracza, pusta nazwa) i sprawdź komunikat.
-3. Sprawdź mały ekran (iPhone SE) i oba motywy, jeśli zmiana dotyczy wyglądu.
+3. Tylko gdy zmiana dotyczy wyglądu: sprawdź mały ekran (iPhone SE) i oba motywy.
 4. Pokaż wynik: zrzut ekranu (do `/mnt/project-files/gra/<temat>/`, jeśli jest dostępny) albo wyjście, plus `errors` z konsoli.
 
 Na koniec zatrzymaj tylko swój serwer: `kill "$(cat /tmp/dev.pid)"`.

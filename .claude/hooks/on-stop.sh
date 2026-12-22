@@ -5,6 +5,15 @@
 [ "$CLAUDE_CODE_REMOTE" = "true" ] || exit 0
 cd "$CLAUDE_PROJECT_DIR" || exit 2
 
+# Nic do sprawdzenia: brak zmian względem main albo ten sam kod już przeszedł kontrolę.
+# Gdy odcisku nie da się policzyć, sprawdzamy normalnie.
+tree=$(bash scripts/tree-hash.sh 2>/dev/null)
+if [ -n "$tree" ]; then
+  base=$(git merge-base HEAD origin/main 2>/dev/null)
+  [ -n "$base" ] && [ "$tree" = "$(git rev-parse "$base^{tree}")" ] && exit 0
+  [ "$tree" = "$(cat "$(git rev-parse --git-path check-ok)" 2>/dev/null)" ] && exit 0
+fi
+
 # Kontrole przechodzą, więc Claude może skończyć.
 if bash scripts/check.sh > /tmp/check.log 2>&1 < /dev/null; then
   rm -f /tmp/check.tries; exit 0

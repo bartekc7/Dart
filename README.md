@@ -8,7 +8,7 @@ Projektowana pod telefon: duże przyciski, ciemny motyw, jedna kolumna.
 ```bash
 npm install
 npm run dev     # http://localhost:3000
-npm test        # testy logiki gry
+npm test        # testy (bez bazy pomija testy serwera)
 npm run build   # build produkcyjny
 ```
 
@@ -18,6 +18,8 @@ Tabele zakładają się same przy pierwszym zapytaniu. Testy bazy uruchomisz tak
 ```bash
 TEST_DATABASE_URL=postgres://... npm test
 ```
+
+Wszystkie kontrole naraz, tak jak w CI (lint, testy, build): `bash scripts/check.sh`.
 
 ## Ligi
 
@@ -35,8 +37,16 @@ TEST_DATABASE_URL=postgres://... npm test
 Punkty wpisuje jeden telefon (ten, który rozpoczął grę). Po każdej serii wysyła
 stan gry do bazy (`live_games`). Pozostali gracze widzą na starcie baner „Trwa gra”
 albo „Twoja kolej!”, a po dotknięciu podgląd `/na-zywo/[id]`. Telefony pytają
-serwer co 2,5–3 s i tylko wtedy, gdy ekran jest włączony. Po końcu gry podgląd
+serwer co ok. 1,5 s, gdy trwa gra, i co ok. 10 s, gdy nic się nie dzieje (po błędach rzadziej),
+i tylko wtedy, gdy ekran jest włączony. Po końcu gry podgląd
 pokazuje klasyfikację, a start ranking i „Twoje ostatnie gry”.
+
+## Pozostałe funkcje
+
+- **1 na 1** (`/1na1`): pojedynki poza ligą, każdy wpisuje rzuty na swoim telefonie. Osobne statystyki, bez wpływu na ranking.
+- **Trening solo** (`/trening`): swobodny, Celowanie, Dookoła tarczy, Kończenie. Wyniki widzi tylko gracz.
+- **Sezony, statystyki i historia** (`/sezony`, `/statystyki`, `/historia`), karta gracza z formą i osiągnięciami (`/gracz/[id]`).
+- **Panel admina** (`/admin`): rejestr zdarzeń, błędy i nieaktywne ligi. Wymaga zmiennej `ADMIN_KEY` (co najmniej 12 znaków), wejście przez `/admin?zaloguj`.
 
 ## Struktura
 
@@ -46,18 +56,12 @@ pokazuje klasyfikację, a start ranking i „Twoje ostatnie gry”.
 | `src/components/league/` | Ekrany ligi: zakładanie, dołączanie, panel organizatora |
 | `src/lib/server/` | Baza (schemat, zapytania) i logika ligi po stronie serwera |
 | `src/components/game/` | Ekrany gry: ustawienia, rozgrywka z klawiaturą, klasyfikacja |
+| `src/components/live/`, `duel/`, `training/`, `admin/` | Podgląd na żywo, 1 na 1, treningi, panel admina |
 | `src/components/ui/` | Wspólne elementy UI (przyciski, nagłówek) |
 | `src/lib/game/` | Logika gry niezależna od UI: kolejka, „zostało X”, przekroczenie = seria się nie liczy, gra do ostatniego miejsca, historia i ranking |
 
-Logika w `src/lib/game` nie zależy od Reacta ani bazy, więc posłuży
-też przy zapisie gier do bazy i podglądzie na żywo.
-
-## Plan
-
-1. ✅ Szkielet aplikacji
-2. ✅ Rozgrywka na jednym telefonie: gracze, kolejność, cel, wpis serii, „zostało X”
-3. ✅ Ligi i zapis gier w bazie (Neon Postgres)
-4. ✅ Podgląd gry na żywo dla pozostałych graczy
+Logika w `src/lib/game` nie zależy od Reacta ani bazy, więc używają
+jej i ekrany, i serwer.
 
 ## Wdrożenie na Vercel
 
