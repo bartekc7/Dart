@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { PlayerDot } from "@/components/ui/PlayerDot";
 import { Button } from "@/components/ui/Button";
 import { FormError } from "@/components/ui/Field";
@@ -10,6 +10,7 @@ import { formatDuration } from "@/lib/game/engine";
 import { gameTitle } from "@/lib/game/modes";
 import { TOURNAMENT_KINDS } from "@/lib/game/tournament";
 import type { GameRecord } from "@/lib/game/history";
+import type { GameSeries } from "@/lib/game/series";
 import type { TournamentRecord } from "@/lib/server/tournaments";
 import { useLeague, usePlayerColors, usePlayerIcons } from "./LeagueProvider";
 import { Loading } from "./StatusScreens";
@@ -115,40 +116,10 @@ export function GameHistory() {
       <FormError message={error} />
       <ul className="flex flex-col gap-2">
         {timeline(games, tournaments).map(({ tournament, game: g }) => tournament ? <TournamentCard key={tournament.id} t={tournament} /> : (
-          <li key={g.id} className="rounded-2xl bg-surface p-3 ring-1 ring-line">
-            <div className="mb-1.5 flex items-baseline justify-between text-sm text-muted">
-              <span>{when(g.finishedAt)}</span>
-              <span>
-                {g.mode ? gameTitle(g.mode, g.target) : `do ${g.target}`}
-                {g.durationMs != null && ` · ⏱ ${formatDuration(g.durationMs)}`}
-                {g.results.length === 1 && " · w pojedynkę"}
-              </span>
-            </div>
-            <ol className="flex flex-col gap-0.5">
-              {g.teams ? (
-                <TeamResults game={g} />
-              ) : (
-                g.results.map((r) => (
-                <li key={r.id ?? r.name} className="flex items-center gap-2">
-                  <span className="w-6 text-center">
-                    {MEDALS[r.place - 1] ?? <span className="font-mono text-sm text-muted">{r.place}.</span>}
-                  </span>
-                  <PlayerDot color={colorOf(r.id)} icon={iconOf(r.id)} />
-                  <span className={`min-w-0 flex-1 truncate ${r.place === 1 ? "font-semibold" : ""}`}>{r.name}</span>
-                  {r.thrown != null && (
-                    <span className="shrink-0 text-sm text-muted">
-                      {g.mode !== "sniper" && "rzucone "}
-                      <span className="font-mono tabular-nums">{r.thrown}</span>
-                      {g.mode === "sniper" && " pkt"}
-                    </span>
-                  )}
-                </li>
-              ))
-              )}
-            </ol>
+          <GameCard key={g.id} game={g}>
             {organizer &&
               (confirm === g.id ? (
-                <div className="mt-3 flex flex-col gap-2 rounded-xl bg-surface-2 p-3">
+                <div onClick={(e) => e.stopPropagation()} className="mt-3 flex cursor-default w-full flex-col gap-2 rounded-xl bg-surface-2 p-3">
                   <p className="text-sm">Usunąć tę grę? Zniknie z historii{g.mode ? "" : " i rankingu"}. Tego nie da się cofnąć.</p>
                   <div className="grid grid-cols-2 gap-2">
                     <Button variant="secondary" onClick={() => setConfirm(null)} disabled={busy}>
@@ -162,13 +133,16 @@ export function GameHistory() {
               ) : (
                 <button
                   type="button"
-                  onClick={() => setConfirm(g.id)}
-                  className="mt-2 text-sm text-muted underline-offset-2 hover:underline"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setConfirm(g.id);
+                  }}
+                  className="-my-2 py-2 pl-4 text-sm text-muted underline-offset-2 hover:underline"
                 >
                   Usuń grę
                 </button>
               ))}
-          </li>
+          </GameCard>
         ))}
       </ul>
       {games.length >= 50 && <p className="text-center text-xs text-muted">Pokazujemy 50 ostatnich gier.</p>}
@@ -176,21 +150,132 @@ export function GameHistory() {
   );
 }
 
-/** Wojna drużyn: miejsce ma drużyna, a pod nazwą jest jej skład. */
-function TeamResults({ game }: { game: GameRecord }) {
+type Series = Record<string, GameSeries[]>;
+
+/** Gra w historii: miejsca graczy, a po dotknięciu serie każdego z nich. `children` – usuwanie (organizator). */
+function GameCard({ game: g, children }: { game: GameRecord; children: ReactNode }) {
+  const colorOf = usePlayerColors();
+  const iconOf = usePlayerIcons();
+  const [open, setOpen] = useState(false);
+  const [series, setSeries] = useState<Series | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function toggle() {
+    setOpen(!open);
+    if (open || series) return;
+    setError(null);
+    try {
+      setSeries((await api<{ series: Series }>(`/api/games/${encodeURIComponent(g.id)}`)).series);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  const shown = open ? series : null;
+  const all = shown && Object.values(shown).flat();
+  return (
+    // Dotknąć można całej karty; kliknięcie przycisku „Zobacz serie” też dochodzi tutaj.
+    <li onClick={toggle} className="cursor-pointer rounded-2xl bg-surface p-3 ring-1 ring-line">
+      <div className="mb-1.5 flex items-baseline justify-between text-sm text-muted">
+        <span>{when(g.finishedAt)}</span>
+        <span>
+          {g.mode ? gameTitle(g.mode, g.target) : `do ${g.target}`}
+          {g.durationMs != null && ` · ⏱ ${formatDuration(g.durationMs)}`}
+          {g.results.length === 1 && " · w pojedynkę"}
+        </span>
+      </div>
+      <ol className={`flex flex-col ${shown ? "gap-2.5" : "gap-0.5"}`}>
+        {g.teams ? (
+          <TeamResults game={g} series={shown} />
+        ) : (
+          g.results.map((r) => (
+            <li key={r.id ?? r.name}>
+              <div className="flex items-center gap-2">
+                <span className="w-6 text-center">
+                  {MEDALS[r.place - 1] ?? <span className="font-mono text-sm text-muted">{r.place}.</span>}
+                </span>
+                <PlayerDot color={colorOf(r.id)} icon={iconOf(r.id)} />
+                <span className={`min-w-0 flex-1 truncate ${r.place === 1 ? "font-semibold" : ""}`}>{r.name}</span>
+                {r.thrown != null && (
+                  <span className="shrink-0 text-sm text-muted">
+                    {g.mode !== "sniper" && "rzucone "}
+                    <span className="font-mono tabular-nums">{r.thrown}</span>
+                    {g.mode === "sniper" && " pkt"}
+                  </span>
+                )}
+              </div>
+              {shown && r.id && <SeriesLine list={shown[r.id]} />}
+            </li>
+          ))
+        )}
+      </ol>
+      {all && (
+        <p className="mt-2.5 text-xs text-muted empty:hidden">
+          {[
+            all.length === 0 && "Ta gra nie ma zapisanych serii.",
+            all.some((s) => s.bust) && "Przekreślone: za dużo, nie liczy się.",
+            all.some((s) => s.playoff) && "Przerywana ramka: dogrywka.",
+          ]
+            .filter(Boolean)
+            .join(" ")}
+        </p>
+      )}
+      {open && error && <p className="mt-2 text-sm text-red">{error}</p>}
+      <div className="mt-2 flex flex-wrap items-center justify-between">
+        <button type="button" aria-expanded={open} className="-my-2 py-2 pr-4 text-sm text-muted">
+          {!open ? "Zobacz serie ›" : series || error ? "Zwiń" : "Wczytuję…"}
+        </button>
+        {children}
+      </div>
+    </li>
+  );
+}
+
+/** Serie gracza po kolei. */
+function SeriesLine({ list = [], indent = true }: { list?: GameSeries[]; indent?: boolean }) {
+  if (list.length === 0) return null;
+  return (
+    <ol aria-label="Serie" className={`mt-1 flex flex-wrap gap-1 text-ink ${indent ? "pl-8" : ""}`}>
+      {list.map((s, i) => (
+        <li
+          key={i}
+          className={`min-w-9 rounded-lg border px-1.5 text-center font-mono text-sm tabular-nums ${
+            s.playoff ? "border-dashed border-muted" : "border-transparent bg-surface-2"
+          } ${s.bust ? "text-red line-through" : ""}`}
+        >
+          {s.scored}
+          {(s.bust || s.playoff) && <span className="sr-only">{s.bust ? " za dużo" : " dogrywka"}</span>}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Wojna drużyn: miejsce ma drużyna, a pod nazwą jest jej skład (po dotknięciu z seriami każdej osoby). */
+function TeamResults({ game, series }: { game: GameRecord; series: Series | null }) {
   const placeOf = (ids: string[]) => game.results.find((r) => r.id && ids.includes(r.id))?.place ?? 0;
   return [...game.teams!]
     .sort((a, b) => placeOf(a.players) - placeOf(b.players))
     .map((t) => {
       const place = placeOf(t.players);
+      const members = game.results.filter((r) => r.id && t.players.includes(r.id));
       return (
         <li key={t.color} className="flex items-baseline gap-2">
           <span className="w-6 text-center">{MEDALS[place - 1] ?? <span className="font-mono text-sm text-muted">{place}.</span>}</span>
           <PlayerDot color={t.color} />
-          <span className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1">
             <span className={`block truncate ${place === 1 ? "font-semibold" : ""}`}>{t.name}</span>
-            <span className="block text-sm text-muted">{game.results.filter((r) => r.id && t.players.includes(r.id)).map((r) => r.name).join(", ")}</span>
-          </span>
+            {series ? (
+              members.map((r) => (
+                <div key={r.id} className="mt-1 text-sm text-muted">
+                  {r.name}
+                  <SeriesLine list={series[r.id!]} indent={false} />
+                </div>
+              ))
+            ) : (
+              <span className="block text-sm text-muted">{members.map((r) => r.name).join(", ")}</span>
+            )}
+          </div>
         </li>
       );
     });

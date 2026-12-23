@@ -47,6 +47,25 @@ export function seriesLog(state: GameState): SeriesEntry[] {
   return out.reverse();
 }
 
+/** Jedna seria w przebiegu zakończonej gry (historia). */
+export interface GameSeries {
+  scored: number;
+  /** Za dużo – nie liczy się. */
+  bust?: true;
+  /** Rozstrzygała tylko remis (Killer, Przetrwanie, Snajper). */
+  playoff?: true;
+}
+
+/** Przebieg gry: serie każdego gracza po kolei. */
+export function seriesByPlayer(state: GameState): Record<PlayerId, GameSeries[]> {
+  const parts = isElimination(state) ? eliminationOf(state).turnRounds : isSniper(state) ? sniperOf(state).turnRounds : null;
+  const out: Record<PlayerId, GameSeries[]> = {};
+  state.turns.forEach((t, i) => {
+    (out[t.playerId] ??= []).push({ scored: t.scored, ...(t.bust ? { bust: true } : {}), ...(parts?.[i]?.playoff ? { playoff: true } : {}) });
+  });
+  return out;
+}
+
 /**
  * Rzutki serii jako osobne okienka: pola, gdy je znamy (T20, Bull, ✕ = pudło),
  * w starszych seriach same punkty. Null = wpisano tylko sumę serii.

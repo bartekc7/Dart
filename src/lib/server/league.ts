@@ -15,6 +15,7 @@ import { ORDER_MODES, toOrderMode, type OrderMode } from "../game/order";
 import type { EntryMode, GameState, Turn } from "../game/types";
 import type { Db } from "./db";
 import { oddsData, type OddsData } from "../game/odds";
+import { seriesByPlayer, type GameSeries } from "../game/series";
 import { closeIfFinished, parseMatchRef, reopenForUndo, requireMatch } from "./tournaments";
 import { defaultLook, lookKey, parseLook, type Look, type LookKey } from "../looks";
 
@@ -958,6 +959,21 @@ async function historyOf(db: Db, leagueId: string, limit: number, table: "games"
     games.set(r.id, g);
   }
   return [...games.values()];
+}
+
+/** Przebieg gry z historii: serie każdego gracza po kolei. */
+export async function gameSeries(db: Db, leagueId: string, id: string): Promise<Record<string, GameSeries[]>> {
+  const { rows } = await db.query(
+    `select target, null as mode, turns from games where id = $1 and league_id = $2
+     union all
+     select target, mode, turns from mode_games where id = $1 and league_id = $2`,
+    [id, leagueId],
+  );
+  if (!rows[0]) throw new UserError("Nie ma już tej gry w historii.", 404);
+  const { target, mode, turns } = rows[0] as { target: number; mode: GameMode | null; turns: Turn[] };
+  // W pierwszej rundzie rzuca każdy, więc kolejność graczy wynika z serii.
+  const players = [...new Set(turns.map((t) => t.playerId))].map((p) => ({ id: p, name: "" }));
+  return seriesByPlayer({ id, settings: { target }, ...(mode ? { mode } : {}), players, turns });
 }
 
 /** Gry ligi (co najmniej dwóch graczy) z miejscami, od najnowszej; `since` – tylko od tej chwili. */
