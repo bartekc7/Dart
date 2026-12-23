@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-23",
+    date: "23 grudnia",
+    items: [
+      {
+        icon: "🎯",
+        title: "Kolejność na początku sezonu",
+        text: "Gdy rusza nowy sezon i ranking jest jeszcze pusty, kolejność rzucania w pierwszej grze ustawia się według rankingu z poprzedniego sezonu. Od następnej gry liczy się już nowy ranking.",
+      },
+    ],
+  },
+  {
     id: "2026-12-21-3",
     date: "21 grudnia",
     items: [

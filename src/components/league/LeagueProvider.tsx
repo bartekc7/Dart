@@ -131,10 +131,15 @@ export function useOrderMode(): OrderMode {
   return state.status === "ready" ? (state.data.me?.league.orderMode ?? "reverse") : "reverse";
 }
 
-/** Ranking ligi (jak na ekranie głównym), od najlepszego. */
-export function useRankingRows(): RankingRow[] {
+/**
+ * Ranking do ułożenia kolejności rzucania, od najlepszego: bieżący sezon,
+ * a przed jego pierwszą grą – poprzedni.
+ */
+export function useOrderRows(): RankingRow[] {
   const { state } = useLeague();
-  return state.status === "ready" ? state.data.ranking.rows : [];
+  if (state.status !== "ready") return [];
+  const { rows, previousRows } = state.data.ranking;
+  return rows.length ? rows : (previousRows ?? []);
 }
 
 /** Id nieaktywnych graczy ligi (do wyszarzenia w rankingu). */
