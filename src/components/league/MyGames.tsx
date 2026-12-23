@@ -1,3 +1,4 @@
+import { MODES } from "@/lib/game/modes";
 import type { MyGame } from "@/lib/server/league";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
@@ -31,7 +32,7 @@ export function MyGames({ games, title = "Twoje ostatnie gry" }: { games: MyGame
               {g.place}. miejsce <span className="text-muted">z {g.players}</span>
             </span>
             <span className="text-sm text-muted">
-              do {g.target} · {when(g.finishedAt)}
+              {g.mode ? MODES[g.mode].name : `do ${g.target}`} · {when(g.finishedAt)}
             </span>
           </li>
         ))}

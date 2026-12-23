@@ -46,7 +46,8 @@ export function FinalStandings({ game, myId }: { game: GameState; myId?: string 
               </span>
               <span className="block text-sm text-muted">
                 {stats.series} {seriesWord(stats.series)} · rzucone {stats.thrown}
-                {!s.finished && ` · zostało ${s.remaining}`}
+                {!s.finished && !game.mode && ` · zostało ${s.remaining}`}
+                {s.outRound && ` · odpada w rundzie ${s.outRound}`}
                 {s.finished && finishTime(game, s.player.id) !== null && ` · ⏱ ${formatDuration(finishTime(game, s.player.id)!)}`}
               </span>
               {records
@@ -82,7 +83,7 @@ export function GameStats({ game }: { game: GameState }) {
   const tiles = [
     { label: "Najlepsza seria", value: String(best?.best ?? 0), note: best?.best ? best.name : "–" },
     { label: "Śr. na serię", value: fmt(series ? points / series : 0), note: "wszyscy" },
-    { label: "Serie", value: String(series), note: busts ? `${busts} za dużo` : "bez przekroczeń" },
+    { label: "Serie", value: String(series), note: game.mode ? "wszyscy" : busts ? `${busts} za dużo` : "bez przekroczeń" },
   ];
 
   return (

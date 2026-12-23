@@ -61,7 +61,7 @@ export function useLeagueRecords(): RecordsState | null {
 /** Nowe rekordy pobite w tej grze, w kolejności serii (null = jeszcze nie wiadomo). */
 export function useGameRecords(game: GameState | null | undefined): RecordEvent[] | null {
   const id = game?.id ?? null;
-  const base = useLeagueData(id, !!id && (game?.players.length ?? 0) > 1)?.records ?? null;
+  const base = useLeagueData(id, !!id && !game?.mode && (game?.players.length ?? 0) > 1)?.records ?? null;
   return useMemo(() => (game && base ? addRecordsGame(base, toAchGame(game)).events : null), [game, base]);
 }
 
@@ -81,7 +81,7 @@ export function toAchGame(game: GameState): AchGame {
 /** Osiągnięcia zdobyte w tej grze przez każdego gracza (null = jeszcze nie wiadomo). */
 export function useGameAchievements(game: GameState | null | undefined): Record<string, Achievement[]> | null {
   const id = game?.id ?? null;
-  const base = useLeagueAchievements(id, !!id && (game?.players.length ?? 0) > 1);
+  const base = useLeagueAchievements(id, !!id && !game?.mode && (game?.players.length ?? 0) > 1);
   return useMemo(() => {
     if (!game || !base) return null;
     const g = toAchGame(game);

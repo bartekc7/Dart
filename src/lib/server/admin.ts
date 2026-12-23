@@ -52,9 +52,10 @@ export async function adminLeagues(db: Db): Promise<AdminLeague[]> {
   const { rows } = await db.query(
     `select l.id, l.name, l.created_at,
             (select count(*) from members m where m.league_id = l.id and m.active)::int as players,
-            (select count(*) from games g where g.league_id = l.id)::int as games,
+            ((select count(*) from games g where g.league_id = l.id) + (select count(*) from mode_games g where g.league_id = l.id))::int as games,
             greatest(
               (select max(g.finished_at) from games g where g.league_id = l.id),
+              (select max(g.finished_at) from mode_games g where g.league_id = l.id),
               (select max(t.finished_at) from trainings t where t.league_id = l.id),
               (select max(d.last_seen) from devices d join members m on m.id = d.member_id where m.league_id = l.id),
               (select max(e.at) from events e where e.league_id = l.id)) as last_active
@@ -178,7 +179,7 @@ export async function adminSummary(db: Db, now = new Date()): Promise<AdminSumma
     db.query(
       `${bounds}
        select to_char(finished_at at time zone '${TZ}', 'YYYY-MM-DD') as day, 'games' as kind, count(*)::int as count
-         from games, b where finished_at >= b.since group by 1
+         from (select finished_at from games union all select finished_at from mode_games) g, b where finished_at >= b.since group by 1
        union all
        select to_char(finished_at at time zone '${TZ}', 'YYYY-MM-DD'), 'trainings', count(*)::int
          from trainings, b where finished_at >= b.since group by 1
@@ -285,6 +286,7 @@ export interface InactiveLeague {
  */
 const INACTIVE_WHERE = `l.created_at < $1::timestamptz
    and not exists (select 1 from games g where g.league_id = l.id and g.finished_at >= $1::timestamptz)
+   and not exists (select 1 from mode_games g where g.league_id = l.id and g.finished_at >= $1::timestamptz)
    and not exists (select 1 from live_games v where v.league_id = l.id and (v.updated_at >= $1::timestamptz or not v.finished))
    and not exists (select 1 from trainings t where t.league_id = l.id and t.finished_at >= $1::timestamptz)`;
 
@@ -296,9 +298,10 @@ export async function adminInactiveLeagues(db: Db, now = new Date(), days = INAC
   const { rows } = await db.query(
     `select l.id, l.name, l.created_at,
             (select count(*) from members m where m.league_id = l.id and m.active)::int as players,
-            (select count(*) from games g where g.league_id = l.id)::int as games,
+            ((select count(*) from games g where g.league_id = l.id) + (select count(*) from mode_games g where g.league_id = l.id))::int as games,
             (select count(*) from trainings t where t.league_id = l.id)::int as trainings,
             greatest((select max(g.finished_at) from games g where g.league_id = l.id),
+              (select max(g.finished_at) from mode_games g where g.league_id = l.id),
                      (select max(t.finished_at) from trainings t where t.league_id = l.id)) as last_game,
             (select max(d.last_seen) from devices d join members m on m.id = d.member_id where m.league_id = l.id) as last_seen
        from leagues l
@@ -350,7 +353,7 @@ export async function deleteInactiveLeague(
     if (inactive.rowCount !== 1) throw new UserError("Ta liga grała w ostatnich 30 dniach – nie można jej usunąć.", 409);
     const counts = await c.query(
       `select (select count(*) from members where league_id = $1)::int as members,
-              (select count(*) from games where league_id = $1)::int as games,
+              ((select count(*) from games where league_id = $1) + (select count(*) from mode_games where league_id = $1))::int as games,
               (select count(*) from trainings where league_id = $1)::int as trainings`,
       [leagueId],
     );

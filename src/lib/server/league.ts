@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { MAX_NAME } from "../names";
-import { applyTurn, createGame, endGame, enoughPlayers, gameDuration, gameEnd, gameStart, isGameOver, MIN_PLAYERS, standings } from "../game/engine";
+import { isGameMode, type GameMode } from "../game/modes";
+import { applyTurn, createGame, createModeGame, endGame, enoughPlayers, gameDuration, gameEnd, gameStart, isGameOver, MIN_PLAYERS, standings } from "../game/engine";
 import { computeForm, formGame, type FormGame, type PlayerForm } from "../game/form";
 import type { GameRecord, RankingRow } from "../game/history";
 import { computeSeasons, MAX_SEASON_NAME, seasonKey, seasonRanking, type SeasonSummary } from "../game/seasons";
@@ -428,7 +429,7 @@ export async function removeMember(db: Db, me: Me, memberId: string) {
   requireOrganizer(me);
   if (memberId === me.member.id) throw new UserError("Nie możesz usunąć siebie.");
   await requireMemberOfLeague(db, me.league.id, memberId);
-  const { rowCount } = await db.query("select 1 from game_results where member_id = $1 limit 1", [memberId]);
+  const { rowCount } = await db.query("select 1 from game_results where member_id = $1 union all select 1 from mode_results where member_id = $1 limit 1", [memberId]);
   if (rowCount) {
     // Gracz z grami: tylko dezaktywacja, żeby ranking i historia zostały bez zmian.
     await db.query("update members set active = false, is_organizer = false where id = $1", [memberId]);
@@ -452,6 +453,7 @@ export async function clearLeague(db: Db, me: Me, mode: unknown, confirmName: un
   if (typed !== me.league.name.trim().toLowerCase())
     throw new UserError("Wpisz dokładnie nazwę ligi, żeby potwierdzić.");
   await db.query("delete from games where league_id = $1", [me.league.id]);
+  await db.query("delete from mode_games where league_id = $1", [me.league.id]);
   await db.query("delete from live_games where league_id = $1", [me.league.id]);
   // Usunięci gracze byli trzymani tylko dla swoich gier, a tych już nie ma.
   await db.query("delete from members where league_id = $1 and not active", [me.league.id]);
@@ -470,6 +472,8 @@ async function requireMemberOfLeague(db: Db, leagueId: string, memberId: string)
 export interface GameInput {
   id?: unknown;
   target?: unknown;
+  /** Gra na eliminację („killer”, „survival”); brak = zwykła gra do `target`. */
+  mode?: unknown;
   players?: unknown;
   turns?: unknown;
   /** true = gra zakończona przyciskiem „Zakończ grę”. */
@@ -500,7 +504,9 @@ async function replayGame(db: Db, me: Me, input: GameInput): Promise<GameState> 
   const target = Number(input.target);
   const playerIds = Array.isArray(input.players) ? input.players.filter((p) => typeof p === "string") : [];
   const turns = Array.isArray(input.turns) ? (input.turns as Turn[]) : [];
-  if (!id || !Number.isInteger(target) || target <= 0 || playerIds.length === 0)
+  const mode = input.mode ?? null;
+  if (mode !== null && !isGameMode(mode)) throw new UserError("Nieznany rodzaj gry. Odśwież aplikację.");
+  if (!id || (!mode && (!Number.isInteger(target) || target <= 0)) || playerIds.length === 0)
     throw new UserError("Niepełne dane gry.");
 
   const members = await listMembers(db, me.league.id);
@@ -508,7 +514,9 @@ async function replayGame(db: Db, me: Me, input: GameInput): Promise<GameState> 
   if (!playerIds.every((p) => byId.has(p))) throw new UserError("W grze jest gracz spoza ligi.");
   if (new Set(playerIds).size !== playerIds.length) throw new UserError("Gracz powtarza się w grze.");
 
-  let state = createGame(playerIds.map((p) => ({ id: p, name: byId.get(p)!.name })), target);
+  if (mode && !enoughPlayers(playerIds.length)) throw new UserError(TOO_FEW_PLAYERS);
+  const players = playerIds.map((p) => ({ id: p, name: byId.get(p)!.name }));
+  let state = mode ? createModeGame(players, mode) : createGame(players, target);
   try {
     for (const t of turns) {
       const darts = Array.isArray(t?.darts) ? t.darts.map(Number) : undefined;
@@ -605,6 +613,7 @@ export async function answerInvite(db: Db, me: Me, id: string, yes: boolean) {
 export interface GameInvite {
   id: string;
   target: number;
+  mode?: GameMode;
   /** Kto zaprasza. */
   by: string;
   /** Gracze w kolejności rzucania. */
@@ -627,6 +636,7 @@ export async function myGameInvite(db: Db, me: Me): Promise<GameInvite | null> {
   return {
     id: r.id,
     target: state.settings.target,
+    ...(state.mode ? { mode: state.mode } : {}),
     by: r.by_name ?? "Ktoś",
     players: state.players.map((p) => p.name),
   };
@@ -707,6 +717,8 @@ async function requireConfirmed(db: Db, me: Me, state: GameState) {
   const { rows } = await db.query(
     `select true as saved, null::jsonb as lobby, false as cancelled from games where id = $1 and league_id = $2
      union all
+     select true, null, false from mode_games where id = $1 and league_id = $2
+     union all
      select false, lobby, cancelled from live_games where id = $1 and league_id = $2`,
     [state.id, me.league.id],
   );
@@ -757,23 +769,30 @@ export interface MyGame {
   id: string;
   finishedAt: string;
   target: number;
+  mode?: GameMode;
   place: number;
   players: number;
 }
 
 export async function recentGamesOf(db: Db, memberId: string, limit = 5): Promise<MyGame[]> {
   const { rows } = await db.query(
-    `select g.id, g.finished_at, g.target, r.place,
+    `select g.id, g.finished_at, g.target, null as mode, r.place,
             (select count(*)::int from game_results x where x.game_id = g.id) as players
        from game_results r join games g on g.id = r.game_id
       where r.member_id = $1
-      order by g.finished_at desc limit $2`,
+     union all
+     select g.id, g.finished_at, 0, g.mode, r.place,
+            (select count(*)::int from mode_results x where x.game_id = g.id)
+       from mode_results r join mode_games g on g.id = r.game_id
+      where r.member_id = $1
+      order by finished_at desc limit $2`,
     [memberId, limit],
   );
   return rows.map((r) => ({
     id: r.id,
     finishedAt: new Date(r.finished_at).toISOString(),
     target: r.target,
+    ...(r.mode ? { mode: r.mode } : {}),
     place: r.place,
     players: r.players,
   }));
@@ -789,10 +808,11 @@ export async function saveGame(db: Db, me: Me, input: GameInput): Promise<{ crea
   await requireEnoughPlayers(db, me, state);
   await requireConfirmed(db, me, state);
   const id = state.id!;
-  const target = state.settings.target;
+  // Gry na eliminację mają osobne tabele – nie wchodzą do rankingu ani statystyk.
+  const [table, results] = state.mode ? ["mode_games", "mode_results"] : ["games", "game_results"];
   if (!isGameOver(state)) throw new UserError("Gra nie jest zakończona.");
 
-  const { rows } = await db.query("select league_id, finished_at from games where id = $1", [id]);
+  const { rows } = await db.query(`select league_id, finished_at from ${table} where id = $1`, [id]);
   if (rows[0] && rows[0].league_id !== me.league.id) throw new UserError("Nie można zapisać tej gry.", 403);
 
   // Czas gry: od pierwszej rzutki do ostatniej serii (stare wersje aplikacji go nie wysyłają).
@@ -806,14 +826,14 @@ export async function saveGame(db: Db, me: Me, input: GameInput): Promise<{ crea
   const finishedAt: Date =
     rows[0]?.finished_at ?? new Date(Date.now() - (ago > 0 && ago <= MAX_FINISHED_AGO_MS ? ago : 0));
 
-  await db.query("delete from games where id = $1", [id]);
+  await db.query(`delete from ${table} where id = $1`, [id]);
   await db.query(
-    `insert into games (id, league_id, target, turns, created_by, started_at, ended_at, finished_at)
+    `insert into ${table} (id, league_id, ${state.mode ? "mode" : "target"}, turns, created_by, started_at, ended_at, finished_at)
      values ($1, $2, $3, $4, $5, $6, $7, $8)`,
-    [id, me.league.id, target, JSON.stringify(state.turns), me.member.id, startedAt, endedAt, finishedAt],
+    [id, me.league.id, state.mode ?? state.settings.target, JSON.stringify(state.turns), me.member.id, startedAt, endedAt, finishedAt],
   );
   for (const s of standings(state)) {
-    await db.query("insert into game_results (game_id, member_id, place) values ($1, $2, $3)", [
+    await db.query(`insert into ${results} (game_id, member_id, place) values ($1, $2, $3)`, [
       id,
       s.player.id,
       s.place,
@@ -832,7 +852,7 @@ export async function saveGame(db: Db, me: Me, input: GameInput): Promise<{ crea
  * telefon, który ją zapisał (cofnięcie ostatniej serii na ekranie wyników).
  */
 export async function deleteGame(db: Db, me: Me, id: string) {
-  const { rows } = await db.query("select created_by from games where id = $1 and league_id = $2", [
+  const { rows } = await db.query("select created_by from games where id = $1 and league_id = $2 union all select created_by from mode_games where id = $1 and league_id = $2", [
     id,
     me.league.id,
   ]);
@@ -840,21 +860,28 @@ export async function deleteGame(db: Db, me: Me, id: string) {
   if (!me.member.isOrganizer && rows[0].created_by !== me.member.id)
     throw new UserError("Grę może usunąć tylko organizator albo osoba, która ją zapisała.", 403);
   await db.query("delete from games where id = $1 and league_id = $2", [id, me.league.id]);
+  await db.query("delete from mode_games where id = $1 and league_id = $2", [id, me.league.id]);
 }
 
 export const HISTORY_GAMES = 50;
 
-/** Historia gier ligi (od najnowszej) z miejscami graczy. */
+/** Historia gier ligi (od najnowszej) z miejscami graczy: zwykłe i na eliminację. */
 export async function leagueGames(db: Db, leagueId: string, limit = HISTORY_GAMES): Promise<GameRecord[]> {
+  const all = [...(await historyOf(db, leagueId, limit, "games")), ...(await historyOf(db, leagueId, limit, "mode_games"))];
+  return all.sort((a, b) => b.finishedAt.localeCompare(a.finishedAt)).slice(0, limit);
+}
+
+async function historyOf(db: Db, leagueId: string, limit: number, table: "games" | "mode_games"): Promise<GameRecord[]> {
+  const [kind, results] = table === "games" ? ["target, null as mode", "game_results"] : ["0 as target, mode", "mode_results"];
   const { rows } = await db.query(
     `with recent as (
-       select id, target, finished_at, started_at, ended_at, turns from games where league_id = $1
+       select id, ${kind}, finished_at, started_at, ended_at, turns from ${table} where league_id = $1
         order by finished_at desc limit $2)
-     select recent.id, recent.target, recent.finished_at, r.member_id, m.name, r.place,
+     select recent.id, recent.target, recent.mode, recent.finished_at, r.member_id, m.name, r.place,
             (extract(epoch from recent.ended_at - recent.started_at) * 1000)::bigint as duration_ms,
             (select sum((t->>'scored')::int) from jsonb_array_elements(recent.turns) t
               where t->>'playerId' = r.member_id)::int as thrown
-       from recent join game_results r on r.game_id = recent.id join members m on m.id = r.member_id
+       from recent join ${results} r on r.game_id = recent.id join members m on m.id = r.member_id
       order by recent.finished_at desc, recent.id, r.place`,
     [leagueId, limit],
   );
@@ -864,6 +891,7 @@ export async function leagueGames(db: Db, leagueId: string, limit = HISTORY_GAME
       id: r.id,
       finishedAt: new Date(r.finished_at).toISOString(),
       target: r.target,
+      ...(r.mode ? { mode: r.mode } : {}),
       ...(r.duration_ms != null ? { durationMs: Number(r.duration_ms) } : {}),
       results: [],
     };

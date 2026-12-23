@@ -23,6 +23,9 @@ import {
   remainingFor,
   undoLastTurn,
 } from "@/lib/game/engine";
+import { EliminationHeadline, Lives, RoundNote, RoundScore } from "./EliminationParts";
+import { eliminationOf, isElimination, roundNote, roundResultText } from "@/lib/game/elimination";
+import { MODES } from "@/lib/game/modes";
 import type { GameState } from "@/lib/game/types";
 import type { Achievement } from "@/lib/game/achievements";
 import { AchCount } from "@/components/achievements/AchBadge";
@@ -77,7 +80,9 @@ export function PlayView({
   const now = useNow(finishOrder(game).length > 0);
 
   const player = currentPlayer(game)!;
-  const remaining = remainingFor(game, player.id);
+  // Killer i Przetrwanie: bez celu, więc żadna seria nie jest „za duża” ani „równa”.
+  const elim = isElimination(game) ? eliminationOf(game) : null;
+  const remaining = elim ? Infinity : remainingFor(game, player.id);
   const darts = mode === "darts" ? pending.darts : [];
   // Podpowiedź, jak skończyć równo rzutkami, które zostały w tej serii.
   const hint = checkout(remaining - darts.reduce((a, b) => a + b, 0), DARTS_PER_TURN - darts.length);
@@ -89,7 +94,9 @@ export function PlayView({
     const place = placeOf(next, player.id);
     if (voice) {
       const nextPlayer = currentPlayer(next);
-      const first = turn.bust
+      const first = isElimination(next)
+        ? eliminationSpeech(next, player.name, score)
+        : turn.bust
         ? `${player.name}, za dużo.`
         : place
           ? `${player.name} kończy na ${ORDINALS[place - 1] ?? `${place}.`} miejscu!`
@@ -187,9 +194,9 @@ export function PlayView({
             ↶ Cofnij
           </button>
         </div>
-        <p className="text-6xl leading-tight font-bold tabular-nums max-[380px]:text-5xl [@media(min-width:48rem)_and_(min-height:36rem)]:text-8xl">{remaining}</p>
+        {elim ? <EliminationHeadline e={elim} id={player.id} /> : <p className="text-6xl leading-tight font-bold tabular-nums max-[380px]:text-5xl [@media(min-width:48rem)_and_(min-height:36rem)]:text-8xl">{remaining}</p>}
         {/* Podpowiedź zakończenia zastępuje podpis „zostało”, żeby nie zabierać miejsca. */}
-        {hint ? (
+        {elim ? null : hint ? (
           <p className="mx-auto w-fit rounded-full bg-white/20 px-3 font-mono text-lg leading-snug font-bold land:text-2xl">
             <span className="font-sans text-sm font-semibold opacity-90">🎯 kończ: </span>
             {formatCheckout(hint)}
@@ -205,6 +212,11 @@ export function PlayView({
         aria-label="Wyniki"
         className={`-mx-0.5 grid min-h-0 flex-1 content-start gap-1.5 overflow-y-auto p-0.5 land:col-start-1 land:gap-2 ${game.players.length > 3 ? "grid-cols-2" : "grid-cols-1"}`}
       >
+        {elim && (
+          <li className="col-span-full empty:hidden">
+            <RoundNote text={roundNote(game, elim)} />
+          </li>
+        )}
         {game.players.map((p) => {
           const active = p.id === player.id;
           const place = placeOf(game, p.id);
@@ -212,7 +224,7 @@ export function PlayView({
           const left = remainingFor(game, p.id);
           const stats = playerStats(game, p.id);
           // Blisko końca: brakuje tyle, ile da się trafić jedną rzutką.
-          const close = !place && left > 0 && isValidDart(left);
+          const close = !elim && !place && left > 0 && isValidDart(left);
           return (
             <li
               key={p.id}
@@ -228,8 +240,14 @@ export function PlayView({
                   <span className={`truncate land:text-xl ${active ? "font-bold" : "font-medium"} ${place ? "text-muted" : ""}`}>{p.name}</span>
                   <AchCount n={earned?.[p.id]?.length} />
                 </span>
-                {place && <SinceFinish at={finishedAt(game, p.id)} now={now} />}
-                {!place && last && (
+                {place && !elim && <SinceFinish at={finishedAt(game, p.id)} now={now} />}
+                {place && elim && <span className="truncate text-xs text-muted">runda {elim.outRound.get(p.id)}</span>}
+                {!place && elim && MODES[elim.mode].lives > 1 && (
+                  <span className="text-sm text-red">
+                    <Lives left={elim.lives.get(p.id) ?? 0} of={MODES[elim.mode].lives} />
+                  </span>
+                )}
+                {!place && last && !elim && (
                   <span className="truncate text-xs text-muted land:text-sm">
                     <span className={last.bust ? "text-red line-through" : ""}>
                       {last.darts && last.darts.length > 1 ? formatTurnDarts(last.darts, last.fields) : last.bust ? last.scored : `+${last.scored}`}
@@ -243,6 +261,8 @@ export function PlayView({
                 <span className="text-lg font-bold" aria-label={`${place}. miejsce`}>
                   {MEDALS[place - 1] ?? `${place}.`}
                 </span>
+              ) : elim ? (
+                <RoundScore e={elim} id={p.id} />
               ) : (
                 <span className="flex items-center gap-1.5">
                   {close && (
@@ -289,7 +309,7 @@ export function PlayView({
         {confirmCancel ? (
           <div className="flex flex-col gap-3 rounded-2xl bg-surface-2 p-4 ring-1 ring-line">
             <p className="text-lg font-semibold">Anulować grę?</p>
-            <p className="text-muted">Wszystkie serie przepadną, a gra nie trafi do rankingu. Tego nie da się cofnąć.</p>
+            <p className="text-muted">Wszystkie serie przepadną{elim ? "" : ", a gra nie trafi do rankingu"}. Tego nie da się cofnąć.</p>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -325,7 +345,7 @@ export function PlayView({
           </div>
         ) : (
           <>
-            <VoiceBar
+            {!elim && <VoiceBar
               key={`${player.id}-${game.turns.length}-${darts.length}`}
               offKey={game.id ?? "gra"}
               who={player.name}
@@ -337,7 +357,7 @@ export function PlayView({
                 onDarts: voiceDarts,
                 onScore: (n) => submit(n),
               })}
-            />
+            />}
             {mode === "darts" ? (
           // key: nowa seria (także po cofnięciu) zaczyna od pustych rzutek.
           <DartPad
@@ -353,13 +373,23 @@ export function PlayView({
             onSubmit={submit}
           />
         ) : (
-          <Keypad value={input} onChange={setInput} onSubmit={() => submit(Number(input))} remaining={remaining} />
+          <Keypad value={input} onChange={setInput} onSubmit={() => submit(Number(input))} remaining={elim ? undefined : remaining} />
             )}
           </>
         )}
       </div>
     </main>
   );
+}
+
+/** Komunikat po serii: punkty, a po ostatniej w rundzie także kto traci życie albo odpada. */
+function eliminationSpeech(next: GameState, name: string, score: number): string {
+  if (!isElimination(next)) return "";
+  const e = eliminationOf(next);
+  const part = e.turnRounds.at(-1)!;
+  const said = `${name}, ${score}.`;
+  if (e.last?.round === part.round) return `${said} Koniec rundy: ${roundResultText(next, e.last)}.`;
+  return e.playoff && !part.playoff ? `${said} Remis, dogrywka.` : said;
 }
 
 /** Zegar poza renderem (wywoływany tylko z obsługi zdarzeń). */

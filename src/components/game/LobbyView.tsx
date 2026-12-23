@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { FormError } from "@/components/ui/Field";
 import type { ApiError } from "@/lib/api";
 import { enoughPlayers, MIN_PLAYERS } from "@/lib/game/engine";
+import { gameTitle } from "@/lib/game/modes";
 import type { GameState } from "@/lib/game/types";
 import { lobbyStatus } from "@/lib/live/lobby";
 import { publishLobby, removeLive } from "@/lib/live/publish";
@@ -76,7 +77,7 @@ export function LobbyView({ game, onChange }: { game: GameState; onChange: (g: G
       <Snowfall />
 
       <section className="rounded-3xl bg-surface-2 px-4 py-4 text-center ring-1 ring-line">
-        <p className="text-sm uppercase tracking-wider text-muted">Gra do {game.settings.target}</p>
+        <p className="text-sm uppercase tracking-wider text-muted">{gameTitle(game.mode, game.settings.target)}</p>
         <p className="mt-1 text-xl font-bold">
           {gone
             ? "Zaproszenie wygasło"

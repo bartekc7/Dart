@@ -4,6 +4,8 @@
  * przy zapisie do Postgresa (krok 3) i przy podglądzie na żywo (krok 4).
  */
 
+import type { GameMode } from "./modes";
+
 export type PlayerId = string;
 
 export interface Player {
@@ -44,6 +46,8 @@ export interface GameState {
   /** Identyfikator gry (do historii). */
   id?: string;
   settings: GameSettings;
+  /** Gra na eliminację (Killer, Przetrwanie); brak = zwykła gra „do równego”. */
+  mode?: GameMode;
   /** Gracze w kolejności rzucania. */
   players: Player[];
   /**
@@ -75,6 +79,8 @@ export interface Placement {
   remaining: number;
   /** true, gdy trafił równo w cel. */
   finished: boolean;
+  /** Gra na eliminację: w której rundzie odpadł (brak u zwycięzcy). */
+  outRound?: number;
 }
 
 /** Jak wpisywać serię: sama suma (domyślnie) albo każda z trzech rzutek osobno. */

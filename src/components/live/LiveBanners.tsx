@@ -5,6 +5,8 @@ import { useEffect, useRef } from "react";
 import { useLeague, usePlayerColors } from "@/components/league/LeagueProvider";
 import { accentBackground } from "@/lib/colors";
 import { currentPlayer, remainingFor, standings } from "@/lib/game/engine";
+import { eliminationOf, isElimination } from "@/lib/game/elimination";
+import { gameTitle, MODES } from "@/lib/game/modes";
 import { useSeenFinished, useStoredGame } from "@/lib/game/storage";
 import { useLiveGames } from "@/components/duel/DuelProvider";
 import type { LiveGame } from "@/lib/server/league";
@@ -54,6 +56,9 @@ function Banner({ game, myId }: { game: LiveGame; myId: string }) {
   const colorOf = usePlayerColors();
   const href = `/na-zywo/${encodeURIComponent(game.id)}`;
   const { state } = game;
+  const title = gameTitle(state.mode, state.settings.target);
+  const elim = isElimination(state) ? eliminationOf(state) : null;
+  const part = elim && (elim.playoff ? "dogrywka" : `runda ${elim.round}`);
 
   if (game.finished) {
     const winner = standings(state)[0]?.player.name;
@@ -84,10 +89,10 @@ function Banner({ game, myId }: { game: LiveGame; myId: string }) {
           {invited ? "✋" : "⏳"}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block font-semibold">{invited ? "Zaproszenie do gry" : `Zbieramy graczy do ${state.settings.target}`}</span>
+          <span className="block font-semibold">{invited ? "Zaproszenie do gry" : state.mode ? `Zbieramy graczy: ${title}` : `Zbieramy graczy do ${state.settings.target}`}</span>
           <span className={`block truncate text-sm ${invited ? "opacity-90" : "text-muted"}`}>
             {invited
-              ? `Gra do ${state.settings.target} – potwierdź udział`
+              ? `${title} – potwierdź udział`
               : waiting.length
                 ? `Czekamy na: ${waiting.map((p) => p.name).join(", ")}`
                 : "Zaraz start"}
@@ -112,7 +117,7 @@ function Banner({ game, myId }: { game: LiveGame; myId: string }) {
         <span className="min-w-0 flex-1">
           <span className="block text-xl font-bold">Twoja kolej!</span>
           <span className="block text-sm opacity-90">
-            Zostało <strong className="text-base">{remainingFor(state, myId)}</strong>
+            {elim ? `${MODES[elim.mode].name}, ${part}` : <>Zostało <strong className="text-base">{remainingFor(state, myId)}</strong></>}
           </span>
         </span>
         <span className="text-sm font-semibold opacity-90">Podgląd ›</span>
@@ -133,9 +138,9 @@ function Banner({ game, myId }: { game: LiveGame; myId: string }) {
         <span className="relative inline-flex size-3 rounded-full" style={{ backgroundColor: colorOf(player?.id) }} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block font-semibold">Trwa gra do {state.settings.target}</span>
+        <span className="block font-semibold">{state.mode ? `Trwa ${title}` : `Trwa gra do ${state.settings.target}`}</span>
         <span className="block truncate text-sm text-muted">
-          {player ? `Rzuca ${player.name}, zostało ${remainingFor(state, player.id)}` : "Gra się kończy"}
+          {player ? `Rzuca ${player.name}, ${part ?? `zostało ${remainingFor(state, player.id)}`}` : "Gra się kończy"}
         </span>
       </span>
       <span className="text-sm font-semibold text-muted">Podgląd ›</span>

@@ -240,6 +240,26 @@ create table if not exists push_keys (
   public_key text not null,
   private_key text not null
 );
+-- Gry na eliminację (Killer, Przetrwanie): osobno od games, bo ranking, statystyki,
+-- osiągnięcia i Gracz miesiąca liczą się ze wszystkich gier w games.
+create table if not exists mode_games (
+  id text primary key,
+  league_id text not null references leagues(id) on delete cascade,
+  mode text not null,
+  turns jsonb not null,
+  created_by text references members(id) on delete set null,
+  started_at timestamptz,
+  ended_at timestamptz,
+  finished_at timestamptz not null default now()
+);
+create index if not exists mode_games_league_finished on mode_games (league_id, finished_at desc);
+create table if not exists mode_results (
+  game_id text not null references mode_games(id) on delete cascade,
+  member_id text not null references members(id) on delete cascade,
+  place integer not null,
+  primary key (game_id, member_id)
+);
+create index if not exists mode_results_member on mode_results (member_id);
 -- Wersja schematu: gdy się zgadza, przy starcie nie trzeba nic zakładać ani naprawiać.
 create table if not exists schema_meta (
   key text primary key,
