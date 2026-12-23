@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { FinalStandings, GameStats } from "@/components/game/FinalStandings";
 import { useLeague, useMemberName, usePlayerColors, usePlayerIcons } from "@/components/league/LeagueProvider";
 import { PlayerDot } from "@/components/ui/PlayerDot";
+import { RulesDialog } from "@/components/ui/RulesDialog";
 import { accentBackground, activeRowStyle } from "@/lib/colors";
 import { LoadError, Loading } from "@/components/league/StatusScreens";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -13,6 +14,7 @@ import { EliminationHeadline, Lives, RoundNote, RoundScore } from "@/components/
 import { eliminationOf, isElimination, roundNote } from "@/lib/game/elimination";
 import { countsDown, ELIMINATION, gameTitle } from "@/lib/game/modes";
 import { SniperHeadline } from "@/components/game/SniperParts";
+import { gameRules } from "@/lib/game/rules";
 import { isSniper, sniperNote, sniperOf } from "@/lib/game/sniper";
 import { isTeamGame, teamOf } from "@/lib/game/teams";
 import { TeamRows } from "@/components/game/TeamParts";
@@ -107,6 +109,7 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
   const earned = useGameAchievements(state);
   const records = useGameRecords(state);
   const memberName = useMemberName();
+  const [rules, setRules] = useState(false);
   // Podgląd trwającej gry nie gasi ekranu (puszcza po 10 min bez rzutu).
   useWakeLockWhileChanging(game.updatedAt);
 
@@ -115,10 +118,20 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
       <Snowfall />
       <section
         aria-live="polite"
-        className="rounded-3xl px-4 py-4 text-center text-white"
+        className="relative rounded-3xl px-4 py-4 text-center text-white"
         style={player ? accentBackground(team?.color ?? colorOf(player.id)) : undefined}
       >
-        <p className="flex items-center justify-center gap-2 text-lg">
+        <button
+          type="button"
+          onClick={() => setRules(true)}
+          aria-label="Zasady tej gry"
+          className="absolute top-1.5 right-1.5 flex size-11 items-center justify-center active:opacity-70"
+        >
+          <span aria-hidden className="flex size-7 items-center justify-center rounded-full bg-white/20 font-serif font-bold italic ring-1 ring-white/50">
+            i
+          </span>
+        </button>
+        <p className="flex items-center justify-center gap-2 px-8 text-lg">
           {player && <BannerMark color={colorOf(player.id)} icon={iconOf(player.id)} />}
           {mine ? (
             <strong className="text-2xl">Twoja kolej!</strong>
@@ -148,6 +161,7 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
           </p>
         )}
       </section>
+      {rules && <RulesDialog {...gameRules(state)} onClose={() => setRules(false)} />}
 
       {elim && <RoundNote text={roundNote(state, elim)} />}
       {sniper && <RoundNote text={sniperNote(state, sniper)} />}
