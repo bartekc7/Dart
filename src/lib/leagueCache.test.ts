@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "./api";
-import { LEAGUE_CACHE_KEY, loadLeagueCache, saveLeagueCache, stateAfterFailure, type LoadState } from "./leagueCache";
+import { LEAGUE_CACHE_KEY, loadLeagueCache, saveLeagueCache, stateAfterFailure, stateFromCache, type LoadState } from "./leagueCache";
 
 function memoryStore() {
   const m = new Map<string, string>();
@@ -38,12 +38,29 @@ describe("lokalna kopia ligi", () => {
   });
 });
 
+describe("stan na otwarcie aplikacji", () => {
+  const cached = { data: { me: "Ola" }, savedAt: 500 };
+
+  it("ostatnia znana liga jest od razu, z oznaczeniem, że to kopia", () => {
+    expect(stateFromCache<D>({ status: "loading" }, cached, EMPTY)).toEqual({
+      status: "ready", data: { me: "Ola", members: [] }, cached: true,
+    });
+  });
+
+  it("bez kopii albo bez ligi w kopii czeka na serwer, a świeżych danych nie nadpisuje", () => {
+    expect(stateFromCache<D>({ status: "loading" }, null, EMPTY)).toEqual({ status: "loading" });
+    expect(stateFromCache<D>({ status: "loading" }, { data: { me: null }, savedAt: 1 }, EMPTY)).toEqual({ status: "loading" });
+    const ready: LoadState<D> = { status: "ready", data: { me: "Bartek", members: [] } };
+    expect(stateFromCache(ready, cached, EMPTY)).toBe(ready);
+  });
+});
+
 describe("stan po nieudanym wczytaniu", () => {
   const cached = { data: { me: "Ola", members: ["Ola", "Bartek"] }, savedAt: 500 };
 
   it("pierwsze wczytanie bez sieci: pokazuje ostatnie znane dane", () => {
     expect(stateAfterFailure<D>({ status: "loading" }, offline, cached, EMPTY)).toEqual({
-      status: "ready", data: cached.data, offlineSince: 500,
+      status: "ready", data: cached.data, offlineSince: 500, cached: true,
     });
     expect(stateAfterFailure<D>({ status: "loading" }, server, cached, EMPTY).status).toBe("ready");
   });

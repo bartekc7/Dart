@@ -1,17 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useLeague, useOrderMode, useOrderRows } from "@/components/league/LeagueProvider";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { api } from "@/lib/api";
 import { enoughPlayers, formatDuration, gameDuration, rematch, standings, undoLastTurn } from "@/lib/game/engine";
 import { orderPlayers } from "@/lib/game/order";
+import { pendingGames, type SaveState } from "@/lib/game/pending";
 import type { GameState } from "@/lib/game/types";
 import { FinalStandings, GameStats } from "./FinalStandings";
 import { GameAchievements } from "@/components/achievements/GameAchievements";
 import { Snowfall } from "@/components/ui/Snowfall";
 
-type Save = { status: "saving" } | { status: "saved" } | { status: "error"; message: string };
+const SAVING: SaveState = { status: "saving" };
 
 export function ResultsView({
   game,
@@ -21,44 +22,30 @@ export function ResultsView({
   onChange: (g: GameState | null) => void;
 }) {
   const { refresh } = useLeague();
-  const [save, setSave] = useState<Save>({ status: "saving" });
+  const id = game.id ?? "";
+  const save = useSyncExternalStore(pendingGames.subscribe, () => pendingGames.stateOf(id), () => undefined) ?? SAVING;
+  const [undoing, setUndoing] = useState(false);
   const [undoError, setUndoError] = useState<string | null>(null);
 
-  // Zapis do rankingu ligi. Serwer sam przelicza miejsca, a ponowny zapis tej
-  // samej gry niczego nie dubluje, więc można bezpiecznie ponawiać.
-  const saveGame = useCallback(async () => {
-    setSave({ status: "saving" });
-    try {
-      await api("/api/games", {
-        body: {
-          id: game.id,
-          target: game.settings.target,
-          players: game.players.map((p) => p.id),
-          turns: game.turns,
-          ended: game.endedEarly === true,
-          startedAt: game.startedAt,
-        },
-      });
-      setSave({ status: "saved" });
-      refresh();
-    } catch (e) {
-      setSave({ status: "error", message: (e as Error).message });
-    }
-  }, [game, refresh]);
-
+  // Zapis do rankingu ligi. Wynik najpierw zostaje w telefonie, więc bez zasięgu
+  // można spokojnie zacząć następną grę – wyśle się sam.
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- zapis startuje po wejściu na ekran
-    saveGame();
-  }, [saveGame]);
+    void pendingGames.add(game);
+  }, [game]);
 
   async function undo() {
     setUndoError(null);
+    setUndoing(true);
     try {
+      await pendingGames.remove(id);
       if (game.id) await api(`/api/games/${encodeURIComponent(game.id)}`, { method: "DELETE" });
       refresh();
       onChange(undoLastTurn(game));
     } catch (e) {
+      // Gra zostaje zakończona, więc jej wynik dalej ma trafić do rankingu.
+      void pendingGames.add(game);
       setUndoError((e as Error).message);
+      setUndoing(false);
     }
   }
 
@@ -88,7 +75,7 @@ export function ResultsView({
           Gra do {game.settings.target}
           {duration !== null && <> · ⏱ czas gry {formatDuration(duration)}</>}
         </p>
-        <SaveStatus save={save} onRetry={saveGame} solo={game.players.length === 1} />
+        <SaveStatus save={save} onRetry={() => void pendingGames.retry(id)} solo={game.players.length === 1} />
       </section>
 
       <FinalStandings game={game} />
@@ -106,7 +93,7 @@ export function ResultsView({
         <ButtonLink href="/" variant="secondary">
           Wróć do rankingu
         </ButtonLink>
-        <button type="button" onClick={undo} className="py-2 text-sm text-muted">
+        <button type="button" onClick={undo} disabled={undoing} className="py-2 text-sm text-muted disabled:opacity-50">
           {game.endedEarly ? "↶ Pomyłka? Wróć do gry" : "↶ Pomyłka? Cofnij ostatnią serię"}
         </button>
         {undoError && <p className="text-center text-sm text-red">{undoError}</p>}
@@ -115,7 +102,7 @@ export function ResultsView({
   );
 }
 
-function SaveStatus({ save, onRetry, solo }: { save: Save; onRetry: () => void; solo: boolean }) {
+function SaveStatus({ save, onRetry, solo }: { save: SaveState; onRetry: () => void; solo: boolean }) {
   if (save.status === "saving") {
     return <p className="mt-2 text-sm text-muted">Zapisuję wynik w lidze…</p>;
   }
@@ -125,6 +112,9 @@ function SaveStatus({ save, onRetry, solo }: { save: Save; onRetry: () => void; 
   }
   if (save.status === "saved") {
     return <p className="mt-2 text-sm font-medium text-green">✓ Zapisano w rankingu ligi</p>;
+  }
+  if (save.status === "waiting") {
+    return <p className="mt-2 text-sm font-medium text-muted">Brak połączenia – wynik zapisze się sam</p>;
   }
   return (
     <div role="alert" className="mt-3 flex flex-col items-center gap-2 rounded-2xl bg-red/10 px-4 py-3">

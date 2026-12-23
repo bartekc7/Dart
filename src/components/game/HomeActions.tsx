@@ -18,8 +18,9 @@ export function HomeActions() {
   const inProgress = game && !isGameOver(game);
 
   // Gra z graczami, których nie ma już w lidze (np. po „Wyczyść ligę”), nie da się
-  // zapisać – usuwamy ją, żeby nie wisiało „Wróć do gry”.
-  const members = state.status === "ready" ? state.data.members : null;
+  // zapisać – usuwamy ją, żeby nie wisiało „Wróć do gry”. Tylko na podstawie świeżej
+  // listy: w kopii z telefonu może brakować gracza, który dopiero dołączył.
+  const members = state.status === "ready" && !state.cached ? state.data.members : null;
   const stale = !!game && !!members && game.players.some((p) => !members.some((m) => m.id === p.id));
   useEffect(() => {
     if (!stale || !game) return;
