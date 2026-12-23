@@ -25,7 +25,7 @@ import { TeamPicker } from "./TeamPicker";
 type Kind = Exclude<GameMode, "match"> | "classic" | "tournament";
 
 const KINDS: { id: Kind; name: string }[] = [
-  { id: "classic", name: "Zwykła" },
+  { id: "classic", name: "Ligowa" },
   { id: "killer", name: MODES.killer.name },
   { id: "survival", name: MODES.survival.name },
   { id: "sniper", name: MODES.sniper.name },
