@@ -99,10 +99,16 @@ export function winChances(state: GameState, data: OddsData): Map<PlayerId, numb
   return new Map(state.players.map((p, i) => [p.id, (wins[i] + 0.5) / total]));
 }
 
+/** Najwyższy kurs; przy tak małych szansach dokładna liczba nic już nie mówi. */
+const MAX_ODDS = 100;
+
+/** Kurs dziesiętny jak u bukmachera (bez marży): 50% to 2,00. */
+export function decimalOdds(chance: number): number {
+  return Math.min(MAX_ODDS, Math.max(1.01, Math.round(100 / chance) / 100));
+}
+
 const twoDigits = new Intl.NumberFormat("pl-PL", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-/** Kurs z szansy: 50% to 2,00. Bardzo małe szanse mają jeden wspólny kurs. */
-export function formatOdds(chance: number): string {
-  const odds = Math.max(1.01, 1 / chance);
-  return odds >= 100 ? "100+" : twoDigits.format(odds);
+export function formatOdds(odds: number): string {
+  return odds >= MAX_ODDS ? "100+" : twoDigits.format(odds);
 }

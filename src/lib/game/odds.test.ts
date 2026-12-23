@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyTurn, createGame, createModeGame } from "./engine";
-import { formatOdds, oddsData, winChances } from "./odds";
+import { decimalOdds, formatOdds, oddsData, winChances } from "./odds";
 import type { GameState, Turn } from "./types";
 
 const P = ["a", "b", "c"].map((id) => ({ id, name: id }));
@@ -39,6 +39,6 @@ describe("kursy", () => {
   });
 
   it("zapis kursu", () => {
-    expect([0.5, 0.25, 0.9999, 0.001].map(formatOdds)).toEqual(["2,00", "4,00", "1,01", "100+"]);
+    expect([0.5, 0.25, 0.9999, 0.001].map((c) => formatOdds(decimalOdds(c)))).toEqual(["2,00", "4,00", "1,01", "100+"]);
   });
 });

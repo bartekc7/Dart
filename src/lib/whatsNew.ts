@@ -16,7 +16,7 @@ export const RELEASES: WhatsNewRelease[] = [
       {
         icon: "📈",
         title: "Kursy w podglądzie gry",
-        text: "W podglądzie gry ligowej i meczu turniejowego widać kurs na wygraną każdego gracza. Im niższy, tym większa szansa. Kursy liczą się z wcześniejszych serii i zmieniają po każdym rzucie. To tylko zabawa, bez obstawiania.",
+        text: "W podglądzie gry ligowej i meczu turniejowego widać kurs na wygraną każdego gracza. Im niższy, tym większa szansa. Kursy wyglądają jak u bukmachera, liczą się z wcześniejszych serii, a strzałka pokazuje zmianę po ostatniej serii. To tylko zabawa, bez obstawiania.",
       },
     ],
   },
