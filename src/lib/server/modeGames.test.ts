@@ -8,6 +8,7 @@ import {
   clearLeague,
   createLeague,
   deleteGame,
+  gameSeries,
   inactiveMembers,
   leagueAchievements,
   leagueGames,
@@ -94,6 +95,11 @@ describe.skipIf(!url)("gry na eliminację w bazie", () => {
     expect(g).toMatchObject({ id: "sn1", mode: "sniper", target: 5 });
     expect(g.results.map((r) => [r.name, r.place, r.thrown])).toEqual([["Marek", 1, 5], ["Ola", 2, 5], ["Kuba", 3, 0]]);
     expect((await recentGamesOf(db, ids[1]))[0]).toMatchObject({ mode: "sniper", target: 5, place: 3 });
+    // Przebieg: dogrywka zaznaczona, obca liga i nieznana gra odrzucone.
+    const series = await gameSeries(db, me.league.id, "sn1");
+    expect(series[ids[2]].map((s) => [s.scored, s.playoff])).toEqual([1, 1, 1, 1, 1].map((n) => [n, undefined] as unknown[]).concat([[3, true]]));
+    expect(series[ids[1]]).toHaveLength(5);
+    await expect(gameSeries(db, "inna", "sn1")).rejects.toThrow(/Nie ma już/);
     await deleteGame(db, me, "sn1");
   });
 

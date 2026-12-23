@@ -28,6 +28,7 @@ import {
   createRecoveryCode,
   memberStats,
   leagueStats,
+  gameSeries,
   leagueGames,
   removeMember,
   renameMember,
@@ -216,6 +217,7 @@ describe.skipIf(!url)("liga w bazie", () => {
       ["Ania", 101],
       ["Bartek", 120],
     ]);
+    expect(Object.values(await gameSeries(db, me.league.id, "gb"))).toContainEqual([{ scored: 120, bust: true }]);
     await deleteGame(db, me, "gb");
     // Czas z przyszłości (zły zegar) nie trafia do bazy.
     await saveC(db, me, { ...game, id: "g9", turns: [101, 50, 101].map((s) => ({ scored: s, at: Date.now() + 86_400_000 })) });

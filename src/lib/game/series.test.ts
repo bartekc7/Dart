@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { seriesDarts, seriesLog } from "./series";
+import { seriesByPlayer, seriesDarts, seriesLog } from "./series";
 import type { GameState } from "./types";
 
 const game: GameState = {
@@ -28,6 +28,15 @@ describe("seriesLog", () => {
       ["b", 1, 21, null],
       ["a", 1, 75, null],
     ]);
+  });
+});
+
+describe("seriesByPlayer", () => {
+  it("grupuje serie graczy po kolei i zaznacza za duże", () => {
+    expect(seriesByPlayer(game)).toEqual({
+      a: [{ scored: 26 }, { scored: 80, bust: true }, { scored: 75 }],
+      b: [{ scored: 80 }, { scored: 21 }],
+    });
   });
 });
 

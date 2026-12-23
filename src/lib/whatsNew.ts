@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-23-11",
+    date: "23 grudnia",
+    items: [
+      {
+        icon: "📜",
+        title: "Przebieg gry w historii",
+        text: "Dotknij gry w historii, żeby zobaczyć serie każdego gracza po kolei. Serie za duże są przekreślone. Działa też dla starszych gier.",
+      },
+    ],
+  },
+  {
     id: "2026-12-23-10",
     date: "23 grudnia",
     items: [
