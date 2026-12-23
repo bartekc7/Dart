@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-23-12",
+    date: "23 grudnia",
+    items: [
+      {
+        icon: "📜",
+        title: "Serie w meczach turnieju",
+        text: "Dotknij rozegranego meczu w turnieju, żeby zobaczyć serie obu graczy po kolei. Działa też dla zakończonych turniejów z historii.",
+      },
+    ],
+  },
+  {
     id: "2026-12-23-11",
     date: "23 grudnia",
     items: [
