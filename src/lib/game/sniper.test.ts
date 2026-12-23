@@ -49,17 +49,40 @@ describe("Snajper", () => {
     expect(() => applyTurn(g, 3)).toThrow();
   });
 
-  it("po ostatniej serii wygrywa najwięcej punktów, a remis niżej to wspólne miejsce", () => {
-    const g = play(...four, 1, 3, 1);
+  it("po ostatniej serii wygrywa najwięcej punktów", () => {
+    const g = play(...four, 1, 3, 0);
     expect(isGameOver(g)).toBe(true);
-    expect(places(g)).toEqual({ k: 1, o: 2, m: 2 });
+    expect(places(g)).toEqual({ k: 1, o: 2, m: 3 });
     expect(s(g).scores.get("k")).toBe(7);
+  });
+
+  it("remis o dalsze miejsce też rozstrzyga dogrywka", () => {
+    let g = play(...four, 1, 3, 1);
+    expect(sniperNote(g, s(g))).toBe("Dogrywka o 2. miejsce: Ola i Marek");
+    g = hit(g, 3); // wynik w połowie dogrywki nie zmienia tego, o co gramy
+    expect(s(g)).toMatchObject({ playoffPlace: 2, current: "m" });
+    expect(places(hit(g, 1))).toEqual({ k: 1, o: 2, m: 3 });
+  });
+
+  it("kilka remisów: najpierw niższe miejsce, o pierwsze na końcu; trójka może się podzielić", () => {
+    const four4 = { ...createModeGame([...P, { id: "b", name: "Bartek" }], "sniper", 5), id: "gra-1" } as GameState;
+    let g = [...Array(16).fill(1), 2, 0, 2, 0].reduce(hit, four4);
+    expect(s(g)).toMatchObject({ playoff: ["k", "b"], playoffPlace: 3 });
+    g = hit(hit(g, 0), 1);
+    expect(s(g)).toMatchObject({ playoff: ["o", "m"], playoffPlace: 1 });
+    expect(places(hit(hit(g, 0), 1))).toEqual({ m: 1, o: 2, b: 3, k: 4 });
+
+    let t = play(...four, 1, 1, 1);
+    expect(s(t).playoff).toEqual(["o", "k", "m"]);
+    t = hit(hit(hit(t, 0), 2), 0);
+    expect(s(t)).toMatchObject({ playoff: ["o", "m"], playoffPlace: 2 });
+    expect(places(hit(hit(t, 1), 0))).toEqual({ k: 1, o: 2, m: 3 });
   });
 
   it("remis o pierwsze miejsce: dogrywka w nowe pole, aż ktoś wygra, bez zmiany punktów gry", () => {
     let g = play(...four, 2, 0, 2);
     expect(s(g)).toMatchObject({ playoff: ["o", "m"], current: "o", field: sniperFields("gra-1")[5] });
-    expect(sniperNote(g, s(g))).toBe("Remis! Dogrywka: Ola i Marek");
+    expect(sniperNote(g, s(g))).toBe("Dogrywka o 1. miejsce: Ola i Marek");
     g = hit(hit(g, 1), 1);
     expect(s(g).playoff).toEqual(["o", "m"]);
     g = hit(hit(g, 0), 1);

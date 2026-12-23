@@ -16,7 +16,7 @@ export const RELEASES: WhatsNewRelease[] = [
       {
         icon: "🎯",
         title: "Nowa gra: Snajper",
-        text: "Wybierzesz ją na górze ekranu „Nowa gra”. W każdej serii wszyscy celują w to samo wylosowane pole. Trafienie to 1 punkt, double 2, triple 3. Gracie 5, 7 albo 10 serii, a przy remisie o pierwsze miejsce jest dogrywka. Snajper nie liczy się do rankingu, a wyniki są w historii.",
+        text: "Wybierzesz ją na górze ekranu „Nowa gra”. W każdej serii wszyscy celują w to samo wylosowane pole. Trafienie to 1 punkt, double 2, triple 3. Gracie 5, 7 albo 10 serii, a każdy remis rozstrzyga dogrywka. Snajper nie liczy się do rankingu, a wyniki są w historii.",
       },
     ],
   },

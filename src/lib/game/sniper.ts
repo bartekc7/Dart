@@ -5,8 +5,8 @@ import type { GameState, PlayerId } from "./types";
  * Snajper: w każdej serii wszyscy celują w to samo wylosowane pole (1–20 albo środek).
  * - Trafienie = 1 punkt, double 2, triple 3 (środek: 25 = 1, Bull = 2).
  * - Po ustalonej liczbie serii wygrywa najwięcej punktów.
- * - Remis o pierwsze miejsce: remisujący rzucają dodatkową serię w nowe pole.
- *   Pozostałe remisy to wspólne miejsce.
+ * - Każdy remis rozstrzyga dogrywka: remisujący rzucają dodatkową serię w nowe pole.
+ *   Zaczynamy od najniższego miejsca, więc o pierwsze gra się na końcu.
  * Pola losujemy z identyfikatora gry, więc telefon liczący, podgląd i serwer
  * mają te same bez przesyłania ich osobno, a cofnięcie serii ich nie zmienia.
  */
@@ -57,6 +57,8 @@ export interface Sniper {
   field: number;
   /** Gracze dogrywki albo null. */
   playoff: PlayerId[] | null;
+  /** O które miejsce jest dogrywka (null poza dogrywką). */
+  playoffPlace: number | null;
   /** Kto teraz rzuca (null po końcu gry). */
   current: PlayerId | null;
   /** Punkty graczy bez dogrywek. */
@@ -80,6 +82,8 @@ export function sniperOf(game: SniperGame): Sniper {
   let group = ids;
   let thrown = new Set<PlayerId>();
   let over = false;
+  const tiedWith = (id: PlayerId) => ids.filter((o) => compare(results.get(o)!, results.get(id)!) === 0);
+  const placeNow = (id: PlayerId) => 1 + ids.filter((o) => compare(results.get(o)!, results.get(id)!) > 0).length;
 
   for (const t of game.turns) {
     if (over) break;
@@ -95,20 +99,22 @@ export function sniperOf(game: SniperGame): Sniper {
     if (thrown.size < group.length) continue;
     thrown = new Set();
     if (round >= rounds) {
-      const best = Math.max(...group.map((id) => results.get(id)!.at(-1)!));
-      group = group.filter((id) => results.get(id)!.at(-1) === best);
-      over = group.length === 1;
+      const last = Math.max(0, ...ids.filter((id) => tiedWith(id).length > 1).map(placeNow));
+      group = ids.filter((id) => placeNow(id) === last);
+      over = last === 0;
     }
     if (!over) round++;
   }
 
   const places = new Map<PlayerId, number>();
-  if (over) for (const id of ids) places.set(id, 1 + ids.filter((o) => compare(results.get(o)!, results.get(id)!) > 0).length);
+  if (over) for (const id of ids) places.set(id, placeNow(id));
+  const playoff = !over && round > rounds ? group : null;
   return {
     round,
     rounds,
     field: fieldOf(round),
-    playoff: !over && round > rounds ? group : null,
+    playoff,
+    playoffPlace: playoff && 1 + ids.filter((id) => !playoff.includes(id) && compare(results.get(id)!, results.get(playoff[0])!) > 0).length,
     current: over ? null : (group.find((id) => !thrown.has(id)) ?? null),
     scores,
     places,
@@ -131,9 +137,9 @@ export function sniperFieldName(field: number): string {
   return field === 25 ? "Środek" : String(field);
 }
 
-/** Dogrywka: kto rzuca o pierwsze miejsce (null w zwykłej części gry). */
+/** Dogrywka: kto i o które miejsce rzuca (null w zwykłej części gry). */
 export function sniperNote(game: GameState, s: Sniper): string | null {
   if (!s.playoff) return null;
   const list = game.players.filter((p) => s.playoff!.includes(p.id)).map((p) => p.name);
-  return `Remis! Dogrywka: ${list.slice(0, -1).join(", ")} i ${list.at(-1)}`;
+  return `Dogrywka o ${s.playoffPlace}. miejsce: ${list.slice(0, -1).join(", ")} i ${list.at(-1)}`;
 }
