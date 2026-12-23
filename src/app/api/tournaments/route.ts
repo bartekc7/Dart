@@ -4,7 +4,7 @@ import { requireMe } from "@/lib/server/league";
 import { notifyTournamentInvite } from "@/lib/server/push";
 import { createTournament } from "@/lib/server/tournaments";
 
-/** Nowy turniej: gracze i cel. Drabinkę losuje serwer, gdy wszyscy potwierdzą udział. */
+/** Nowy turniej: rodzaj, gracze i cel. Pary losuje serwer, gdy wszyscy potwierdzą udział. */
 export async function POST(req: NextRequest) {
   return handle(async (db) => {
     const me = await requireMe(db, deviceToken(req));

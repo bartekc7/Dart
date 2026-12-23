@@ -8,17 +8,17 @@ import { LobbyPlayers } from "@/components/live/LobbyPlayers";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { FormError } from "@/components/ui/Field";
 import { api, type ApiError } from "@/lib/api";
-import { bracketOf } from "@/lib/game/bracket";
 import { enoughPlayers, MIN_PLAYERS } from "@/lib/game/engine";
+import { scheduleOf, TOURNAMENT_KINDS } from "@/lib/game/tournament";
 import { lobbyStatus } from "@/lib/live/lobby";
 import { FAST_POLL_MS, IDLE_POLL_MS, usePoll } from "@/lib/live/usePoll";
 import type { Tournament } from "@/lib/server/tournaments";
-import { BracketView } from "./BracketView";
+import { MatchesView } from "./MatchesView";
 import { TournamentInviteCard } from "./TournamentInvite";
 
 const pollEvery = (d: { tournament: Tournament } | null) => (d?.tournament.status === "lobby" ? FAST_POLL_MS : IDLE_POLL_MS);
 
-/** Turniej: zbieranie graczy, a od startu drabinka. */
+/** Turniej: zbieranie graczy, a od startu mecze. */
 export function TournamentScreen({ id }: { id: string }) {
   const { state, refresh } = useLeague();
   const me = state.status === "ready" ? state.data.me : null;
@@ -77,9 +77,9 @@ export function TournamentScreen({ id }: { id: string }) {
       {t.status === "lobby" ? (
         <Collecting t={t} myId={me.member.id} canManage={canManage} busy={busy} act={act} />
       ) : (
-        <BracketView
+        <MatchesView
           t={t}
-          bracket={bracketOf(t.players.map((p) => p.id), new Map(t.results.map((r) => [r.no, r.winner])))}
+          bracket={scheduleOf(t.kind, t.players.map((p) => p.id), t.results)}
           myId={me.member.id}
           canManage={canManage}
           isOrganizer={me.member.isOrganizer}
@@ -117,18 +117,18 @@ function Collecting({
     <>
       {waiting.some((p) => p.id === myId) ? (
         <TournamentInviteCard
-          invite={{ by: host ?? "Ktoś", target: t.target, players: t.players.map((p) => p.name) }}
+          invite={{ by: host ?? "Ktoś", kind: t.kind, target: t.target, players: t.players.map((p) => p.name) }}
           busy={busy}
           onAnswer={(yes) => void act("answer", { yes })}
         />
       ) : (
         <section className="rounded-3xl bg-surface-2 px-4 py-4 text-center ring-1 ring-line">
-          <p className="text-sm uppercase tracking-wider text-muted">Mecze do {t.target}</p>
+          <p className="text-sm uppercase tracking-wider text-muted">{TOURNAMENT_KINDS[t.kind].name} · mecze do {t.target}</p>
           <p className="mt-1 text-xl font-bold">
             {!enough ? "Za mało graczy" : `Czekamy na ${waiting.length === 1 ? waiting[0].name : `${waiting.length} osoby`}`}
           </p>
           <p className="mt-1 text-sm text-muted">
-            {enough ? "Gdy wszyscy odpowiedzą, aplikacja wylosuje drabinkę." : `Turniej jest od ${MIN_PLAYERS} osób. Anuluj go i wybierz graczy od nowa.`}
+            {enough ? "Gdy wszyscy odpowiedzą, aplikacja wylosuje pary." : `Turniej jest od ${MIN_PLAYERS} osób. Anuluj go i wybierz graczy od nowa.`}
           </p>
         </section>
       )}

@@ -359,7 +359,7 @@ function Finished({ game, myId }: { game: LiveGame; myId: string }) {
             router.push(tournament ? `/turniej/${encodeURIComponent(tournament.id)}` : "/");
           }}
         >
-          {tournament ? "🏆 Zobacz drabinkę" : "Wróć do rankingu"}
+          {tournament ? "🏆 Zobacz turniej" : "Wróć do rankingu"}
         </Button>
       </div>
     </div>

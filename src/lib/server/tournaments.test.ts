@@ -1,6 +1,6 @@
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { bracketOf } from "../game/bracket";
+import { scheduleOf } from "../game/tournament";
 import { ensureSchema } from "./db";
 import { addMember, clearLeague, createLeague, deleteGame, leagueGames, leagueRanking, memberStats, newDeviceToken, publishLiveGame, recentGamesOf, removeMember, requireMe, saveGame, type Me } from "./league";
 import {
@@ -29,7 +29,7 @@ describe.skipIf(!url)("turnieje w bazie", () => {
 
   const matchesOf = async (id: string) => {
     const t = await getTournament(db, me, id);
-    return bracketOf(t.players.map((p) => p.id), new Map(t.results.map((r) => [r.no, r.winner]))).rounds.flatMap((r) => r.matches);
+    return scheduleOf(t.kind, t.players.map((p) => p.id), t.results).rounds.flatMap((r) => r.matches);
   };
   /** Mecz do 101: pierwszy na liście kończy pierwszą serią. */
   const play = (id: string, no: number, players: string[], gameId = `${id}-${no}`) => ({
@@ -91,9 +91,9 @@ describe.skipIf(!url)("turnieje w bazie", () => {
     const [a, b, c, d] = [m1.a.player!, m1.b.player!, m2.a.player!, m2.b.player!];
     expect(final.a.player).toBeNull();
 
-    await expect(saveGame(db, me, play(id, 1, [a, c]))).rejects.toThrow(/nie ma w drabince/);
-    await expect(saveGame(db, me, play(id, 3, [a, c]))).rejects.toThrow(/nie ma w drabince/);
-    await expect(saveGame(db, me, { ...play(id, 1, [a, b]), target: 201, turns: [{ scored: 180 }, { scored: 0 }, { scored: 21 }] })).rejects.toThrow(/nie ma w drabince/);
+    await expect(saveGame(db, me, play(id, 1, [a, c]))).rejects.toThrow(/nie ma w turnieju/);
+    await expect(saveGame(db, me, play(id, 3, [a, c]))).rejects.toThrow(/nie ma w turnieju/);
+    await expect(saveGame(db, me, { ...play(id, 1, [a, b]), target: 201, turns: [{ scored: 180 }, { scored: 0 }, { scored: 21 }] })).rejects.toThrow(/nie ma w turnieju/);
 
     // Mecz trwa na jednym telefonie, więc drugi go nie zacznie, a walkower nie przejdzie.
     await publishLiveGame(db, me, { ...play(id, 1, [a, b]), turns: [], rev: 1 });
@@ -130,6 +130,33 @@ describe.skipIf(!url)("turnieje w bazie", () => {
     const next = await createTournament(db, me, { players: ids, target: 201 });
     await expect(deleteGame(db, me, "final2")).rejects.toThrow(/następny turniej/);
     await cancelTournament(db, me, next.id);
+  });
+
+  it("każdy z każdym: tabela liczy się z meczów, a turniej kończy się po ostatnim", async () => {
+    await expect(createTournament(db, me, { kind: "inny", players: ids, target: 101 })).rejects.toThrow(/rodzaj turnieju/);
+    const three = ids.slice(0, 3);
+    const { id } = await createTournament(db, me, { kind: "roundrobin", players: three, target: 101 });
+    expect(await myTournamentInvite(db, as(ids[1]))).toMatchObject({ kind: "roundrobin" });
+    for (const p of three.slice(1)) await answerTournament(db, as(p), id, true);
+    const matches = await matchesOf(id);
+    expect(matches).toHaveLength(3);
+    const no = (x: string, y: string) => matches.find((m) => [m.a.player, m.b.player].includes(x) && [m.a.player, m.b.player].includes(y))!.no;
+    const [a, b, c] = three;
+    // Mecze w dowolnej kolejności; w pierwszym zwycięzca rzuca drugi, a seria za duża się nie liczy.
+    await saveGame(db, me, { ...play(id, no(a, b), [b, a]), turns: [{ scored: 100 }, { scored: 41 }, { scored: 60 }, { scored: 60 }] });
+    expect((await getTournament(db, me, id)).results[0].scores).toEqual([{ id: a, points: 101, series: 2 }, { id: b, points: 100, series: 2 }]);
+    await saveGame(db, me, play(id, no(b, c), [b, c]));
+    expect((await getTournament(db, me, id)).status).toBe("active");
+    await walkover(db, me, id, no(a, c), c);
+    expect((await tournamentHistory(db, me.league.id))[0]).toMatchObject({
+      id,
+      kind: "roundrobin",
+      // Po jednej wygranej: średnie 67, 50,5 i brak rzutów.
+      results: [{ id: b, place: 1 }, { id: a, place: 2 }, { id: c, place: 3 }],
+    });
+    await deleteGame(db, me, `${id}-${no(a, b)}`); // cofnąć można każdy mecz
+    expect((await openTournament(db, me.league.id))?.id).toBe(id);
+    await cancelTournament(db, me, id);
   });
 
   it("gracz z turnieju po usunięciu z ligi zostaje w historii, a czyszczenie gier usuwa turnieje", async () => {

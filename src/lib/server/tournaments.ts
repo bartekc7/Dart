@@ -1,15 +1,17 @@
 import { randomUUID } from "node:crypto";
-import { bracketOf, bracketPlaces, isReady, matchOf, MAX_TOURNAMENT_PLAYERS, nextMatch, TOURNAMENT_TARGETS, type Bracket } from "../game/bracket";
+import { isReady, matchOf, nextMatch, TOURNAMENT_TARGETS, type Bracket } from "../game/bracket";
 import { currentPlayer, enoughPlayers, MIN_PLAYERS, placeOf } from "../game/engine";
+import type { MatchScore } from "../game/roundRobin";
 import { seededShuffle } from "../game/shuffle";
+import { finalPlaces, isComplete, scheduleOf, TOURNAMENT_KINDS, type TournamentKind } from "../game/tournament";
 import type { GameState, MatchRef, Player, PlayerId } from "../game/types";
 import type { Db } from "./db";
 import { isUniqueViolation, listMembers, lobbyFor, unconfirmed, UserError, type Lobby, type Me } from "./league";
 
 /*
  * Turnieje ligi. Zakładający wybiera graczy, a każdy potwierdza udział raz, na początku.
- * Gdy wszyscy odpowiedzą, serwer losuje drabinkę i turniej rusza. Stan drabinki wynika
- * z kolejności graczy i zapisanych meczów (mode_games), więc nigdzie go nie trzymamy.
+ * Gdy wszyscy odpowiedzą, serwer losuje kolejność graczy i turniej rusza. Stan turnieju wynika
+ * z tej kolejności i zapisanych meczów (mode_games), więc nigdzie go nie trzymamy.
  */
 
 const NO_TOURNAMENT = "Nie ma takiego turnieju.";
@@ -23,10 +25,13 @@ export interface MatchResult {
   winner: PlayerId;
   /** Wygrana bez gry. */
   walkover: boolean;
+  /** Punkty i serie obu graczy, do średniej w tabeli. */
+  scores: MatchScore[];
 }
 
 export interface Tournament {
   id: string;
+  kind: TournamentKind;
   target: number;
   status: "lobby" | "active" | "finished";
   /** Po starcie w wylosowanej kolejności. */
@@ -41,6 +46,7 @@ export interface Tournament {
 
 interface Row {
   id: string;
+  kind: TournamentKind;
   target: number;
   players: PlayerId[];
   lobby: Lobby;
@@ -49,7 +55,7 @@ interface Row {
   finished_at: Date | null;
 }
 
-const SELECT = "select id, target, players, lobby, created_by, started_at, finished_at from tournaments where league_id = $1 and cancelled_at is null";
+const SELECT = "select id, kind, target, players, lobby, created_by, started_at, finished_at from tournaments where league_id = $1 and cancelled_at is null";
 
 async function find(db: Db, leagueId: string, id: unknown): Promise<Row> {
   const { rows } = typeof id === "string" && id.length <= 64 ? await db.query(`${SELECT} and id = $2`, [leagueId, id]) : { rows: [] };
@@ -59,17 +65,27 @@ async function find(db: Db, leagueId: string, id: unknown): Promise<Row> {
 
 async function resultsOf(db: Db, ids: string[]): Promise<Map<string, MatchResult[]>> {
   const { rows } = await db.query(
-    `select g.tournament_id, g.match_no, g.id, r.member_id, jsonb_array_length(g.turns) = 0 as walkover
+    `select g.tournament_id, g.match_no, g.id, g.turns, r.member_id, l.member_id as loser
        from mode_games g join mode_results r on r.game_id = g.id and r.place = 1
+            join mode_results l on l.game_id = g.id and l.place = 2
       where g.tournament_id = any($1) order by g.match_no`,
     [ids],
   );
   const out = new Map<string, MatchResult[]>(ids.map((id) => [id, []]));
-  for (const r of rows) out.get(r.tournament_id)!.push({ no: r.match_no, gameId: r.id, winner: r.member_id, walkover: r.walkover });
+  for (const r of rows)
+    out.get(r.tournament_id)!.push({ no: r.match_no, gameId: r.id, winner: r.member_id, walkover: r.turns.length === 0, scores: scoresOf(r.turns, r.member_id, r.loser) });
   return out;
 }
 
-const bracket = (players: PlayerId[], results: MatchResult[]): Bracket => bracketOf(players, new Map(results.map((r) => [r.no, r.winner])));
+/** Gracze rzucają na zmianę, a ostatnia seria kończy mecz, więc należy do zwycięzcy. */
+function scoresOf(turns: { scored: number; bust?: boolean }[], winner: PlayerId, loser: PlayerId): MatchScore[] {
+  return [winner, loser].map((id, i) => {
+    const mine = turns.filter((_, t) => (turns.length - 1 - t) % 2 === i);
+    return { id, series: mine.length, points: mine.reduce((sum, t) => sum + (t.bust ? 0 : t.scored), 0) };
+  });
+}
+
+const schedule = (t: Pick<Row, "kind" | "players">, results: MatchResult[]): Bracket => scheduleOf(t.kind, t.players, results);
 
 async function liveMatches(db: Db, leagueId: string, id: string): Promise<Tournament["live"]> {
   const { rows } = await db.query(
@@ -86,6 +102,7 @@ async function view(db: Db, leagueId: string, t: Row): Promise<Tournament> {
   const names = new Map(members.map((m) => [m.id, m.name]));
   return {
     id: t.id,
+    kind: t.kind,
     target: t.target,
     status: t.finished_at ? "finished" : t.started_at ? "active" : "lobby",
     players: t.players.map((id) => ({ id, name: names.get(id) ?? "Usunięty gracz" })),
@@ -107,25 +124,30 @@ export async function openTournament(db: Db, leagueId: string): Promise<Tourname
   return rows[0] ? view(db, leagueId, rows[0]) : null;
 }
 
-export async function createTournament(db: Db, me: Me, input: { players?: unknown; target?: unknown }): Promise<{ id: string; invited: string[] }> {
+export async function createTournament(db: Db, me: Me, input: { kind?: unknown; players?: unknown; target?: unknown }): Promise<{ id: string; invited: string[] }> {
+  // Telefon ze starszą wersją aplikacji nie podaje rodzaju, bo zna tylko drabinkę.
+  const kind = (input.kind ?? "bracket") as TournamentKind;
+  if (typeof kind !== "string" || !Object.hasOwn(TOURNAMENT_KINDS, kind)) throw new UserError("Nieznany rodzaj turnieju.");
+  const { maxPlayers } = TOURNAMENT_KINDS[kind];
   const target = Number(input.target);
   if (!TOURNAMENT_TARGETS.includes(target)) throw new UserError("Wybierz, do ilu gracie.");
   const active = new Set((await listMembers(db, me.league.id)).map((m) => m.id));
   const ids = Array.isArray(input.players) ? [...new Set(input.players)] : [];
   if (!ids.every((p): p is string => active.has(p as string))) throw new UserError("W turnieju jest gracz spoza ligi.");
   if (!enoughPlayers(ids.length)) throw new UserError(`Turniej jest od ${MIN_PLAYERS} graczy.`);
-  if (ids.length > MAX_TOURNAMENT_PLAYERS) throw new UserError(`W turnieju może grać najwyżej ${MAX_TOURNAMENT_PLAYERS} osób.`);
+  if (ids.length > maxPlayers) throw new UserError(`W tym turnieju może grać najwyżej ${maxPlayers} osób.`);
   const id = randomUUID();
   // Zakładający nie musi grać, ale jeśli gra, jest potwierdzony od razu.
   const lobby = await lobbyFor(db, me, ids);
   try {
-    await db.query("insert into tournaments (id, league_id, target, players, lobby, created_by) values ($1, $2, $3, $4, $5, $6)", [
+    await db.query("insert into tournaments (id, league_id, target, players, lobby, created_by, kind) values ($1, $2, $3, $4, $5, $6, $7)", [
       id,
       me.league.id,
       target,
       JSON.stringify(ids),
       JSON.stringify(lobby),
       me.member.id,
+      kind,
     ]);
   } catch (e) {
     if (isUniqueViolation(e)) throw new UserError("W lidze trwa już turniej. Najpierw go dokończcie albo anulujcie.", 409);
@@ -135,7 +157,7 @@ export async function createTournament(db: Db, me: Me, input: { players?: unknow
   return { id, invited: lobby.need };
 }
 
-/** Gdy wszyscy odpowiedzieli i zostało dość osób, losuje drabinkę i zaczyna turniej. */
+/** Gdy wszyscy odpowiedzieli i zostało dość osób, losuje kolejność graczy (z niej wynikają mecze) i zaczyna turniej. */
 async function startIfReady(db: Db, leagueId: string, id: string) {
   const t = await find(db, leagueId, id);
   if (t.started_at) return;
@@ -190,6 +212,7 @@ export async function cancelTournament(db: Db, me: Me, id: string) {
 
 export interface TournamentInvite {
   id: string;
+  kind: TournamentKind;
   target: number;
   by: string;
   players: string[];
@@ -205,7 +228,7 @@ export async function myTournamentInvite(db: Db, me: Me): Promise<TournamentInvi
   if (!rows[0]) return null;
   const t = await view(db, me.league.id, rows[0]);
   const members = await listMembers(db, me.league.id, true);
-  return { id: t.id, target: t.target, by: members.find((m) => m.id === t.createdBy)?.name ?? "Ktoś", players: t.players.map((p) => p.name) };
+  return { id: t.id, kind: t.kind, target: t.target, by: members.find((m) => m.id === t.createdBy)?.name ?? "Ktoś", players: t.players.map((p) => p.name) };
 }
 
 /** Odwołanie do meczu z telefonu (nieufne dane). */
@@ -215,7 +238,7 @@ export function parseMatchRef(raw: unknown): MatchRef | null {
 }
 
 /**
- * Czy tę grę wolno liczyć i zapisać jako mecz turnieju: para wynika z drabinki, mecz nie ma
+ * Czy tę grę wolno liczyć i zapisać jako mecz turnieju: para wynika z terminarza, mecz nie ma
  * innego wyniku, a poprawka zwycięzcy nie zmienia meczu, który już rozegrano dalej.
  */
 export async function requireMatch(db: Db, me: Me, state: GameState) {
@@ -224,11 +247,11 @@ export async function requireMatch(db: Db, me: Me, state: GameState) {
   if (!t.started_at) throw new UserError("Turniej jeszcze się nie zaczął.", 409);
   const results = (await resultsOf(db, [id])).get(id)!;
   const saved = results.find((r) => r.gameId === state.id);
-  const before = bracket(t.players, results.filter((r) => r !== saved));
+  const before = schedule(t, results.filter((r) => r !== saved));
   const match = matchOf(before, no);
   const pair = state.players.map((p) => p.id);
   if (!match || t.target !== state.settings.target || !match.a.player || !match.b.player || !pair.includes(match.a.player) || !pair.includes(match.b.player))
-    throw new UserError("Tego meczu nie ma w drabince.", 409);
+    throw new UserError("Tego meczu nie ma w turnieju.", 409);
   if (match.winner) throw new UserError(MATCH_TAKEN, 409);
   if (saved && currentPlayer(state) === null && placeOf(state, saved.winner) === 1) return;
   if (saved || results.some((r) => r.no === nextMatch(before, no)?.no)) await requireNextUntouched(db, me.league.id, t, results, no);
@@ -239,20 +262,20 @@ export async function requireMatch(db: Db, me: Me, state: GameState) {
 }
 
 async function requireNextUntouched(db: Db, leagueId: string, t: Row, results: MatchResult[], no: number) {
-  const next = nextMatch(bracket(t.players, results), no)?.no;
+  const next = nextMatch(schedule(t, results), no)?.no;
   if (next === undefined) return;
   if (results.some((r) => r.no === next) || (await liveMatches(db, leagueId, t.id)).some((l) => l.no === next))
     throw new UserError("Następny mecz zwycięzcy już się zaczął, więc tego wyniku nie da się zmienić.", 409);
 }
 
-/** Po zapisie meczu: turniej z rozstrzygniętym finałem jest zakończony. */
+/** Po zapisie meczu: turniej bez meczów do rozegrania jest zakończony. */
 export async function closeIfFinished(db: Db, id: string) {
-  const { rows } = await db.query("select players from tournaments where id = $1", [id]);
-  if (bracket(rows[0].players, (await resultsOf(db, [id])).get(id)!).champion)
+  const { rows } = await db.query("select kind, players from tournaments where id = $1", [id]);
+  if (isComplete(schedule(rows[0], (await resultsOf(db, [id])).get(id)!)))
     await db.query("update tournaments set finished_at = now() where id = $1 and finished_at is null", [id]);
 }
 
-/** Przed cofnięciem wyniku meczu: sprawdza, czy wolno, i otwiera turniej, jeśli to był finał. */
+/** Przed cofnięciem wyniku meczu: sprawdza, czy wolno, i otwiera turniej, jeśli się skończył. */
 export async function reopenForUndo(db: Db, leagueId: string, id: string, no: number) {
   const t = await find(db, leagueId, id);
   await requireNextUntouched(db, leagueId, t, (await resultsOf(db, [id])).get(id)!, no);
@@ -269,7 +292,7 @@ export async function reopenForUndo(db: Db, leagueId: string, id: string, no: nu
 export async function walkover(db: Db, me: Me, id: string, no: unknown, winner: unknown) {
   const t = await find(db, me.league.id, id);
   requireManager(me, t);
-  const match = t.started_at ? matchOf(bracket(t.players, (await resultsOf(db, [id])).get(id)!), Number(no)) : null;
+  const match = t.started_at ? matchOf(schedule(t, (await resultsOf(db, [id])).get(id)!), Number(no)) : null;
   if (!match || !isReady(match) || (winner !== match.a.player && winner !== match.b.player)) throw new UserError("Tego meczu nie można rozstrzygnąć walkowerem.", 409);
   if ((await liveMatches(db, me.league.id, id)).some((l) => l.no === match.no)) throw new UserError("Ten mecz właśnie trwa.", 409);
   const loser = winner === match.a.player ? match.b.player : match.a.player;
@@ -292,6 +315,7 @@ export async function walkover(db: Db, me: Me, id: string, no: unknown, winner: 
 /** Zakończony turniej w historii gier. */
 export interface TournamentRecord {
   id: string;
+  kind: TournamentKind;
   target: number;
   finishedAt: string;
   results: (Player & { place: number })[];
@@ -304,9 +328,10 @@ export async function tournamentHistory(db: Db, leagueId: string, limit = 50): P
   const names = new Map(members.map((m) => [m.id, m.name]));
   return (rows as Row[]).map((t) => ({
     id: t.id,
+    kind: t.kind,
     target: t.target,
     finishedAt: t.finished_at!.toISOString(),
-    results: [...bracketPlaces(bracket(t.players, results.get(t.id)!))]
+    results: [...finalPlaces(t.kind, t.players, results.get(t.id)!)]
       .map(([id, place]) => ({ id, name: names.get(id) ?? "Usunięty gracz", place }))
       .sort((a, b) => a.place - b.place || a.name.localeCompare(b.name, "pl")),
   }));

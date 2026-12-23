@@ -13,7 +13,9 @@ import { createGame, createModeGame, createTeamGame, DEFAULT_TARGET, enoughPlaye
 import { gameTitle, MODES, SNIPER_SERIES, type GameMode } from "@/lib/game/modes";
 import { drawTeams, MIN_TEAM_PLAYERS, parseTeams, TEAM_TARGETS, teamSplits } from "@/lib/game/teams";
 import { api, type ApiError } from "@/lib/api";
-import { MAX_TOURNAMENT_PLAYERS, TOURNAMENT_TARGETS } from "@/lib/game/bracket";
+import { TOURNAMENT_TARGETS } from "@/lib/game/bracket";
+import { roundRobinMatches } from "@/lib/game/roundRobin";
+import { TOURNAMENT_KINDS, type TournamentKind } from "@/lib/game/tournament";
 import { orderPlayers, type OrderMode } from "@/lib/game/order";
 import { useLastPlayerIds } from "@/lib/game/storage";
 import type { GameState, Player } from "@/lib/game/types";
@@ -21,7 +23,7 @@ import type { Member } from "@/lib/server/league";
 import { ChoiceRow } from "./ChoiceRow";
 import { TeamPicker } from "./TeamPicker";
 
-/** „classic” = zwykła gra do równego, „tournament” = turniej z drabinką (osobny ekran, tu tylko skład i cel). */
+/** „classic” = zwykła gra do równego, „tournament” = turniej (osobny ekran, tu tylko skład i cel). */
 type Kind = Exclude<GameMode, "match"> | "classic" | "tournament";
 
 const KINDS: { id: Kind; name: string }[] = [
@@ -34,8 +36,6 @@ const KINDS: { id: Kind; name: string }[] = [
 ];
 
 const TARGETS = [101, 201, 301, 501];
-
-const TOURNAMENT_RULES = "Drabinka: losowe pary grają mecze, przegrany odpada. Przy nieparzystej liczbie jedna osoba dostaje Dziką Kartę i przechodzi bez meczu.";
 
 const ORDER_LABEL: Record<OrderMode, string> = {
   manual: "",
@@ -96,6 +96,8 @@ export function SetupView({
   const tournament = kind === "tournament";
   // Pary losuje aplikacja, więc kolejność na liście nic nie znaczy.
   const unordered = teamGame || tournament;
+  const [cupKind, setCupKind] = useState<TournamentKind>("bracket");
+  const cupMax = TOURNAMENT_KINDS[cupKind].maxPlayers;
   const [cupTarget, setCupTarget] = useState(TOURNAMENT_TARGETS[0]);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -128,7 +130,7 @@ export function SetupView({
     setCreating(true);
     setError(null);
     try {
-      const { id } = await api<{ id: string }>("/api/tournaments", { body: { players: ids, target: cupTarget } });
+      const { id } = await api<{ id: string }>("/api/tournaments", { body: { kind: cupKind, players: ids, target: cupTarget } });
       void refresh();
       router.push(`/turniej/${encodeURIComponent(id)}`);
     } catch (e) {
@@ -167,7 +169,22 @@ export function SetupView({
             </button>
           ))}
         </div>
-        {kind !== "classic" && <p className="mt-2 text-sm text-muted">{kind === "tournament" ? TOURNAMENT_RULES : MODES[kind].rules} Nie liczy się do rankingu.</p>}
+        {tournament && (
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            {(Object.keys(TOURNAMENT_KINDS) as TournamentKind[]).map((k) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setCupKind(k)}
+                aria-pressed={cupKind === k}
+                className="min-h-12 rounded-2xl bg-surface-2 px-1 font-bold ring-1 ring-line aria-pressed:bg-cream aria-pressed:text-board"
+              >
+                {TOURNAMENT_KINDS[k].name}
+              </button>
+            ))}
+          </div>
+        )}
+        {kind !== "classic" && <p className="mt-2 text-sm text-muted">{kind === "tournament" ? TOURNAMENT_KINDS[cupKind].rules : MODES[kind].rules} Nie liczy się do rankingu.</p>}
       </section>
 
       <section>
@@ -333,6 +350,9 @@ export function SetupView({
         <section>
           <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-muted">Mecze do</h2>
           <ChoiceRow options={TOURNAMENT_TARGETS} value={cupTarget} onPick={setCupTarget} />
+          {missing === 0 && (
+            <p className="mt-2 text-center text-sm text-muted">Meczów w turnieju: {cupKind === "bracket" ? players.length - 1 : roundRobinMatches(players.length)}</p>
+          )}
         </section>
       )}
 
@@ -348,8 +368,8 @@ export function SetupView({
         {tournament && openCup ? (
           <ButtonLink href={`/turniej/${encodeURIComponent(openCup.id)}`}>Trwa już turniej, zobacz ›</ButtonLink>
         ) : (
-          <Button onClick={start} disabled={missing > 0 || unevenTeams || !validTarget || creating || (tournament && players.length > MAX_TOURNAMENT_PLAYERS)}>
-            {missing > 0 ? `Wybierz jeszcze ${missingLabel(missing)}` : unevenTeams ? "Potrzebna parzysta liczba graczy" : kind === "classic" ? `Start – do ${validTarget ? target : "…"}` : kind === "tournament" ? `Załóż turniej – mecze do ${cupTarget}` : `Start – ${gameTitle(kind, teamGame ? teamTarget : series)}`}
+          <Button onClick={start} disabled={missing > 0 || unevenTeams || !validTarget || creating || (tournament && players.length > cupMax)}>
+            {missing > 0 ? `Wybierz jeszcze ${missingLabel(missing)}` : unevenTeams ? "Potrzebna parzysta liczba graczy" : kind === "classic" ? `Start – do ${validTarget ? target : "…"}` : kind === "tournament" ? players.length > cupMax ? `Najwyżej ${cupMax} osób` : "Załóż turniej" : `Start – ${gameTitle(kind, teamGame ? teamTarget : series)}`}
           </Button>
         )}
       </div>
