@@ -84,7 +84,10 @@ export function GameHistory() {
               </span>
             </div>
             <ol className="flex flex-col gap-0.5">
-              {g.results.map((r) => (
+              {g.teams ? (
+                <TeamResults game={g} />
+              ) : (
+                g.results.map((r) => (
                 <li key={r.id ?? r.name} className="flex items-center gap-2">
                   <span className="w-6 text-center">
                     {MEDALS[r.place - 1] ?? <span className="font-mono text-sm text-muted">{r.place}.</span>}
@@ -99,7 +102,8 @@ export function GameHistory() {
                     </span>
                   )}
                 </li>
-              ))}
+              ))
+              )}
             </ol>
             {organizer &&
               (confirm === g.id ? (
@@ -129,4 +133,24 @@ export function GameHistory() {
       {games.length >= 50 && <p className="text-center text-xs text-muted">Pokazujemy 50 ostatnich gier.</p>}
     </>
   );
+}
+
+/** Wojna drużyn: miejsce ma drużyna, a pod nazwą jest jej skład. */
+function TeamResults({ game }: { game: GameRecord }) {
+  const placeOf = (ids: string[]) => game.results.find((r) => r.id && ids.includes(r.id))?.place ?? 0;
+  return [...game.teams!]
+    .sort((a, b) => placeOf(a.players) - placeOf(b.players))
+    .map((t) => {
+      const place = placeOf(t.players);
+      return (
+        <li key={t.color} className="flex items-baseline gap-2">
+          <span className="w-6 text-center">{MEDALS[place - 1] ?? <span className="font-mono text-sm text-muted">{place}.</span>}</span>
+          <PlayerDot color={t.color} />
+          <span className="min-w-0 flex-1">
+            <span className={`block truncate ${place === 1 ? "font-semibold" : ""}`}>{t.name}</span>
+            <span className="block text-sm text-muted">{game.results.filter((r) => r.id && t.players.includes(r.id)).map((r) => r.name).join(", ")}</span>
+          </span>
+        </li>
+      );
+    });
 }

@@ -13,6 +13,7 @@ function liveBody(game: GameState) {
   return {
     target: game.settings.target,
     mode: game.mode,
+    teams: game.teams,
     players: game.players.map((p) => p.id),
     turns: game.turns,
     ended: game.endedEarly === true,

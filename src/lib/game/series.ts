@@ -1,6 +1,7 @@
 import { eliminationOf, isElimination } from "./elimination";
 import { fieldLabel } from "./engine";
 import { isSniper, sniperOf } from "./sniper";
+import { teamOf } from "./teams";
 import type { GameState, PlayerId, Turn } from "./types";
 
 /** Jedna wpisana seria do pokazania w podglądzie gry. */
@@ -11,7 +12,7 @@ export interface SeriesEntry {
   playerId: PlayerId;
   /** Która to seria tego gracza (1, 2, …). */
   nr: number;
-  /** Ile graczowi zostało po tej serii. */
+  /** Ile graczowi (drużynie) zostało po tej serii. */
   left: number;
   /** Miejsce, gdy ta seria zakończyła grę gracza; inaczej null. */
   place: number | null;
@@ -34,8 +35,10 @@ export function seriesLog(state: GameState): SeriesEntry[] {
     const id = turn.playerId;
     const nr = (count.get(id) ?? 0) + 1;
     count.set(id, nr);
-    const total = (scored.get(id) ?? 0) + (turn.bust ? 0 : turn.scored);
-    scored.set(id, total);
+    // W Wojnie drużyn liczy się wspólny wynik drużyny.
+    const key = teamOf(state, id)?.players[0] ?? id;
+    const total = (scored.get(key) ?? 0) + (turn.bust ? 0 : turn.scored);
+    scored.set(key, total);
     const left = state.settings.target - total;
     const place = !parts && !turn.bust && left === 0 ? ++finished : null;
     const part = parts?.[index];

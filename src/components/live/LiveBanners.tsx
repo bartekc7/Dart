@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { useLeague, usePlayerColors } from "@/components/league/LeagueProvider";
 import { accentBackground } from "@/lib/colors";
-import { currentPlayer, remainingFor, standings } from "@/lib/game/engine";
+import { currentPlayer, remainingFor, winnerName } from "@/lib/game/engine";
 import { eliminationOf, isElimination } from "@/lib/game/elimination";
 import { gameTitle, MODES } from "@/lib/game/modes";
 import { isSniper, sniperFieldName, sniperOf } from "@/lib/game/sniper";
@@ -64,7 +64,7 @@ function Banner({ game, myId }: { game: LiveGame; myId: string }) {
     : isSniper(state) ? `celuje: ${sniperFieldName(sniperOf(state).field)}` : null;
 
   if (game.finished) {
-    const winner = standings(state)[0]?.player.name;
+    const winner = winnerName(state);
     return (
       <Link href={href} className="flex items-center gap-3 rounded-2xl bg-surface px-4 py-3 ring-1 ring-cream">
         <span className="text-2xl" aria-hidden>
@@ -120,7 +120,7 @@ function Banner({ game, myId }: { game: LiveGame; myId: string }) {
         <span className="min-w-0 flex-1">
           <span className="block text-xl font-bold">Twoja kolej!</span>
           <span className="block text-sm opacity-90">
-            {state.mode ? `${MODES[state.mode].name}, ${part}` : <>Zostało <strong className="text-base">{remainingFor(state, myId)}</strong></>}
+            {state.mode && part ? `${MODES[state.mode].name}, ${part}` : <>Zostało <strong className="text-base">{remainingFor(state, myId)}</strong></>}
           </span>
         </span>
         <span className="text-sm font-semibold opacity-90">Podgląd ›</span>

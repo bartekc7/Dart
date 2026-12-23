@@ -29,6 +29,7 @@ export interface PendingGame {
     id: string;
     target: number;
     mode?: GameState["mode"];
+    teams?: GameState["teams"];
     players: string[];
     turns: GameState["turns"];
     ended: boolean;
@@ -141,6 +142,7 @@ export function createPendingGames({
           id,
           target: game.settings.target,
           mode: game.mode,
+          teams: game.teams,
           players: game.players.map((p) => p.id),
           turns: game.turns,
           ended: game.endedEarly === true,

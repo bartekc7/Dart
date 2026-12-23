@@ -8,12 +8,14 @@ import { PlayerDot } from "@/components/ui/PlayerDot";
 import { accentBackground, activeRowStyle } from "@/lib/colors";
 import { LoadError, Loading } from "@/components/league/StatusScreens";
 import { Button, ButtonLink } from "@/components/ui/Button";
-import { checkout, currentPlayer, finishedAt, finishOrder, formatCheckout, gameDuration, formatDuration, gameStart, placeOf, remainingFor, standings } from "@/lib/game/engine";
+import { checkout, currentPlayer, finishedAt, finishOrder, formatCheckout, gameDuration, formatDuration, gameStart, placeOf, remainingFor, winnerName } from "@/lib/game/engine";
 import { EliminationHeadline, Lives, RoundNote, RoundScore } from "@/components/game/EliminationParts";
 import { eliminationOf, isElimination, roundNote } from "@/lib/game/elimination";
-import { ELIMINATION, gameTitle } from "@/lib/game/modes";
+import { countsDown, ELIMINATION, gameTitle } from "@/lib/game/modes";
 import { SniperHeadline } from "@/components/game/SniperParts";
 import { isSniper, sniperNote, sniperOf } from "@/lib/game/sniper";
+import { isTeamGame, teamOf } from "@/lib/game/teams";
+import { TeamRows } from "@/components/game/TeamParts";
 import { SinceFinish } from "@/components/game/SinceFinish";
 import { GameClock } from "@/components/game/GameClock";
 import { useNow } from "@/lib/useNow";
@@ -98,7 +100,9 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
   const iconOf = usePlayerIcons();
   const elim = isElimination(state) ? eliminationOf(state) : null;
   const sniper = isSniper(state) ? sniperOf(state) : null;
-  const hint = player && !state.mode ? checkout(remainingFor(state, player.id)) : null;
+  const down = countsDown(state.mode);
+  const team = player && teamOf(state, player.id);
+  const hint = player && down ? checkout(remainingFor(state, player.id)) : null;
   const now = useNow(finishOrder(state).length > 0);
   const earned = useGameAchievements(state);
   const records = useGameRecords(state);
@@ -112,7 +116,7 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
       <section
         aria-live="polite"
         className="rounded-3xl px-4 py-4 text-center text-white"
-        style={player ? accentBackground(colorOf(player.id)) : undefined}
+        style={player ? accentBackground(team?.color ?? colorOf(player.id)) : undefined}
       >
         <p className="flex items-center justify-center gap-2 text-lg">
           {player && <BannerMark color={colorOf(player.id)} icon={iconOf(player.id)} />}
@@ -127,7 +131,7 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
         <GameClock start={gameStart(state)} className="mt-1 text-3xl leading-none" />
         {elim && player && <EliminationHeadline e={elim} id={player.id} />}
         {sniper && <SniperHeadline s={sniper} />}
-        {!state.mode && (
+        {down && (
           <p className="text-7xl leading-tight font-bold tabular-nums">
             {player ? remainingFor(state, player.id) : "–"}
           </p>
@@ -138,9 +142,9 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
             {formatCheckout(hint)}
           </p>
         )}
-        {!state.mode && (
+        {down && (
           <p className="text-sm uppercase tracking-wider opacity-90">
-            zostało · gra do {state.settings.target}
+            {team ? `${team.name} · zostało` : `zostało · gra do ${state.settings.target}`}
           </p>
         )}
       </section>
@@ -149,7 +153,8 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
       {sniper && <RoundNote text={sniperNote(state, sniper)} />}
 
       <ol aria-label="Wyniki" className="flex flex-col gap-1.5">
-        {state.players.map((p) => {
+        {isTeamGame(state) && <TeamRows game={state} currentId={player?.id} now={now} />}
+        {!state.teams && state.players.map((p) => {
           const active = p.id === player?.id;
           const place = placeOf(state, p.id);
           return (
@@ -307,7 +312,8 @@ function Finished({ game, myId }: { game: LiveGame; myId: string }) {
   const router = useRouter();
   const { refresh } = useLeague();
   const [, markSeen] = useSeenFinished();
-  const winner = standings(game.state)[0]?.player;
+  const won = placeOf(game.state, myId) === 1;
+  const winner = winnerName(game.state);
 
   useEffect(() => {
     refresh(); // ranking na starcie już z tą grą
@@ -319,7 +325,7 @@ function Finished({ game, myId }: { game: LiveGame; myId: string }) {
       <section className="flex flex-col items-center pt-2 text-center">
         <p className="text-6xl">🏆</p>
         <h2 className="mt-3 text-3xl font-bold">
-          {winner?.id === myId ? "Wygrywasz!" : `${winner?.name} wygrywa!`}
+          {game.state.teams ? (won ? "Wygrywacie!" : `Wygrywa: ${winner}`) : won ? "Wygrywasz!" : `${winner} wygrywa!`}
         </h2>
         <p className="mt-1 text-muted">
           {gameTitle(game.state.mode, game.state.settings.target)}

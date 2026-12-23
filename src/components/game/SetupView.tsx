@@ -7,12 +7,15 @@ import { Button, ButtonLink } from "@/components/ui/Button";
 import { DuelIcon } from "@/components/ui/DuelIcon";
 import { PlayerDot } from "@/components/ui/PlayerDot";
 import { useOrderMode, useOrderRows, usePlayerColors, usePlayerIcons } from "@/components/league/LeagueProvider";
-import { createGame, createModeGame, DEFAULT_TARGET, enoughPlayers, MIN_PLAYERS } from "@/lib/game/engine";
+import { createGame, createModeGame, createTeamGame, DEFAULT_TARGET, enoughPlayers, MIN_PLAYERS, newId } from "@/lib/game/engine";
 import { gameTitle, MODES, SNIPER_SERIES, type GameMode } from "@/lib/game/modes";
+import { drawTeams, MIN_TEAM_PLAYERS, parseTeams, TEAM_TARGETS, teamSplits } from "@/lib/game/teams";
 import { orderPlayers, type OrderMode } from "@/lib/game/order";
 import { useLastPlayerIds } from "@/lib/game/storage";
-import type { GameState } from "@/lib/game/types";
+import type { GameState, Player } from "@/lib/game/types";
 import type { Member } from "@/lib/server/league";
+import { ChoiceRow } from "./ChoiceRow";
+import { TeamPicker } from "./TeamPicker";
 
 /** Rodzaje gry do wyboru; „classic” = zwykła gra do równego. */
 const KINDS: { id: GameMode | "classic"; name: string }[] = [
@@ -20,6 +23,7 @@ const KINDS: { id: GameMode | "classic"; name: string }[] = [
   { id: "killer", name: MODES.killer.name },
   { id: "survival", name: MODES.survival.name },
   { id: "sniper", name: MODES.sniper.name },
+  { id: "teams", name: MODES.teams.name },
 ];
 
 const TARGETS = [101, 201, 301, 501];
@@ -70,6 +74,16 @@ export function SetupView({
   const [kind, setKind] = useState<GameMode | "classic">("classic");
   const [target, setTarget] = useState(DEFAULT_TARGET);
   const [series, setSeries] = useState(SNIPER_SERIES[0]);
+  const [teamTarget, setTeamTarget] = useState(TEAM_TARGETS[1]);
+  // Wojna drużyn: składy wynikają z graczy, podziału i ziarna losowania; nazwy zmienione ręcznie trzymamy po kolorze.
+  const [drawSeed, setDrawSeed] = useState(newId);
+  const [split, setSplit] = useState<number | null>(null);
+  const [teamNames, setTeamNames] = useState<Record<string, string>>({});
+  const splits = teamSplits(players.length);
+  const teams = splits.length
+    ? drawTeams(ids, split && splits.includes(split) ? split : splits[0], drawSeed).map((t) => ({ ...t, name: teamNames[t.color] ?? t.name }))
+    : [];
+  const teamGame = kind === "teams";
   const [customOpen, setCustomOpen] = useState(false);
 
   function move(i: number, dir: -1 | 1) {
@@ -80,16 +94,24 @@ export function SetupView({
     setIds(next);
   }
 
-  const missing = Math.max(0, MIN_PLAYERS - players.length);
+  const missing = Math.max(0, (teamGame ? MIN_TEAM_PLAYERS : MIN_PLAYERS) - players.length);
+  const unevenTeams = teamGame && missing === 0 && !teams.length;
   // W lidze za mało aktywnych graczy, żeby w ogóle zacząć grę.
   const leagueTooSmall = members.length < MIN_PLAYERS;
 
+  function newGame(list: Player[]): GameState {
+    if (kind === "classic") return createGame(list, target);
+    if (kind !== "teams") return createModeGame(list, kind, series);
+    // Pusta nazwa wraca do nazwy od koloru.
+    return createTeamGame(list, parseTeams(teams), teamTarget);
+  }
+
   function start() {
-    if (!enoughPlayers(players.length)) return;
+    if (!enoughPlayers(players.length) || missing > 0 || unevenTeams) return;
     setLastIds(ids);
     // Gra rusza dopiero, gdy wybrani gracze potwierdzą udział na swoich telefonach.
     const list = players.map((m) => ({ id: m.id, name: m.name }));
-    onStart({ ...(kind === "classic" ? createGame(list, target) : createModeGame(list, kind, series)), waiting: true });
+    onStart({ ...newGame(list), waiting: true });
   }
 
   const validTarget = kind !== "classic" || (Number.isInteger(target) && target > 0 && target <= 9999);
@@ -106,7 +128,7 @@ export function SetupView({
               type="button"
               onClick={() => setKind(k.id)}
               aria-pressed={kind === k.id}
-              className="min-h-12 rounded-2xl bg-surface-2 px-1 font-bold ring-1 ring-line aria-pressed:bg-cream aria-pressed:text-board"
+              className="min-h-12 rounded-2xl bg-surface-2 px-1 font-bold ring-1 ring-line first:col-span-2 aria-pressed:bg-cream aria-pressed:text-board"
             >
               {k.name}
             </button>
@@ -117,8 +139,8 @@ export function SetupView({
 
       <section>
         <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-muted">
-          Kolejność rzucania {players.length > 0 && `(${players.length})`}
-          {byRanking && <span className="normal-case tracking-normal"> · {ORDER_LABEL[orderMode]}</span>}
+          {teamGame ? "Gracze" : "Kolejność rzucania"} {players.length > 0 && `(${players.length})`}
+          {byRanking && !teamGame && <span className="normal-case tracking-normal"> · {ORDER_LABEL[orderMode]}</span>}
         </h2>
 
         {players.length > 0 ? (
@@ -128,10 +150,10 @@ export function SetupView({
                 key={id}
                 className="flex items-center gap-2 rounded-2xl bg-surface py-2 pr-2 pl-4 ring-1 ring-line"
               >
-                <span className="w-6 text-center font-mono text-muted">{i + 1}.</span>
+                {!teamGame && <span className="w-6 text-center font-mono text-muted">{i + 1}.</span>}
                 <PlayerDot color={colorOf(id)} icon={iconOf(id)} />
                 <span className="flex-1 truncate text-lg font-medium">{name}</span>
-                {!byRanking && (
+                {!byRanking && !teamGame && (
                   <>
                     <IconButton label={`Przesuń ${name} wyżej`} onClick={() => move(i, -1)} disabled={i === 0}>
                       ↑
@@ -153,13 +175,13 @@ export function SetupView({
           </ol>
         ) : (
           <p className="rounded-2xl border border-dashed border-line p-4 text-center text-muted">
-            {byRanking ? "Dotknij graczy poniżej – kolejność ustawi się wg rankingu." : "Dotknij graczy poniżej w kolejności rzucania."}
+            {teamGame ? "Dotknij graczy poniżej – drużyny wylosuje aplikacja." : byRanking ? "Dotknij graczy poniżej – kolejność ustawi się wg rankingu." : "Dotknij graczy poniżej w kolejności rzucania."}
           </p>
         )}
 
-        {missing > 0 && (players.length > 0 || leagueTooSmall) && <TooFewPlayers selected={players.length} leagueSize={members.length} leagueTooSmall={leagueTooSmall} />}
+        {missing > 0 && !teamGame && (players.length > 0 || leagueTooSmall) && <TooFewPlayers selected={players.length} leagueSize={members.length} leagueTooSmall={leagueTooSmall} />}
 
-        {players.length > 1 && !byRanking && (
+        {players.length > 1 && !byRanking && !teamGame && (
           <button
             type="button"
             onClick={() => setIds(shuffle(ids))}
@@ -225,22 +247,14 @@ export function SetupView({
         <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-muted">
           Gramy do
         </h2>
-        <div className="grid grid-cols-4 gap-2">
-          {TARGETS.map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => {
-                setTarget(t);
-                setCustomOpen(false);
-              }}
-              aria-pressed={!customOpen && target === t}
-              className="min-h-14 rounded-2xl bg-surface-2 text-xl font-bold ring-1 ring-line aria-pressed:bg-cream aria-pressed:text-board"
-            >
-              {t}
-            </button>
-          ))}
-        </div>
+        <ChoiceRow
+          options={TARGETS}
+          value={customOpen ? null : target}
+          onPick={(t) => {
+            setTarget(t);
+            setCustomOpen(false);
+          }}
+        />
         {customOpen ? (
           <input
             type="number"
@@ -268,24 +282,30 @@ export function SetupView({
         <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-muted">
           Liczba serii
         </h2>
-        <div className="grid grid-cols-3 gap-2">
-          {SNIPER_SERIES.map((n) => (
-            <button
-              key={n}
-              type="button"
-              onClick={() => setSeries(n)}
-              aria-pressed={series === n}
-              className="min-h-14 rounded-2xl bg-surface-2 text-xl font-bold ring-1 ring-line aria-pressed:bg-cream aria-pressed:text-board"
-            >
-              {n}
-            </button>
-          ))}
-        </div>
+        <ChoiceRow options={SNIPER_SERIES} value={series} onPick={setSeries} />
       </section>}
 
+      {teamGame && teams.length > 0 && (
+        <TeamPicker
+          teams={teams}
+          players={players}
+          splits={splits}
+          onSplit={setSplit}
+          onRename={(color, name) => setTeamNames({ ...teamNames, [color]: name })}
+          onRedraw={() => setDrawSeed(newId())}
+        />
+      )}
+
+      {teamGame && (
+        <section>
+          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-muted">Gramy do</h2>
+          <ChoiceRow options={TEAM_TARGETS} value={teamTarget} onPick={setTeamTarget} />
+        </section>
+      )}
+
       <div className="sticky bottom-0 mt-auto bg-board pt-2 pb-[env(safe-area-inset-bottom)]">
-        <Button onClick={start} disabled={missing > 0 || !validTarget}>
-          {missing > 0 ? `Wybierz jeszcze ${missingLabel(missing)}` : kind === "classic" ? `Start – do ${validTarget ? target : "…"}` : `Start – ${gameTitle(kind, series)}`}
+        <Button onClick={start} disabled={missing > 0 || unevenTeams || !validTarget}>
+          {missing > 0 ? `Wybierz jeszcze ${missingLabel(missing)}` : unevenTeams ? "Potrzebna parzysta liczba graczy" : kind === "classic" ? `Start – do ${validTarget ? target : "…"}` : `Start – ${gameTitle(kind, teamGame ? teamTarget : series)}`}
         </Button>
       </div>
     </main>

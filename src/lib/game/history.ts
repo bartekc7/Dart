@@ -1,4 +1,5 @@
 import type { GameMode } from "./modes";
+import type { Team } from "./types";
 
 /** Zakończona gra (z bazy ligi) z klasyfikacją. */
 export interface GameRecord {
@@ -7,6 +8,8 @@ export interface GameRecord {
   target: number;
   /** Rodzaj gry spoza rankingu; brak = zwykła gra. */
   mode?: GameMode;
+  /** Drużyny (tylko Wojna drużyn); miejsce każdego gracza to miejsce drużyny. */
+  teams?: Team[];
   /** Czas gry od pierwszej rzutki do ostatniej serii (brak dla starszych gier). */
   durationMs?: number;
   /** Gracze z miejscami, od pierwszego. */

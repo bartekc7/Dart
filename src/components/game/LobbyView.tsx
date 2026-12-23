@@ -52,7 +52,9 @@ export function LobbyView({ game, onChange }: { game: GameState; onChange: (g: G
   const statusOf = (pid: string) => (lobby ? lobbyStatus(lobby, pid) : pid === myId ? "host" : "waiting");
   const active = game.players.filter((p) => statusOf(p.id) !== "no");
   const waiting = active.filter((p) => statusOf(p.id) === "waiting");
-  const ready = !!lobby && waiting.length === 0 && enoughPlayers(active.length);
+  // Drużyny muszą być równe, więc odmowa w Wojnie drużyn oznacza nowy skład.
+  const enough = game.teams ? active.length === game.players.length : enoughPlayers(active.length);
+  const ready = !!lobby && waiting.length === 0 && enough;
 
   // Wszyscy potwierdzili – gra rusza (bez tych, którzy odmówili).
   useEffect(() => {
@@ -83,7 +85,9 @@ export function LobbyView({ game, onChange }: { game: GameState; onChange: (g: G
             ? "Zaproszenie wygasło"
             : waiting.length > 0
               ? `Czekamy na ${waiting.length === 1 ? waiting[0].name : `${waiting.length} osoby`}`
-              : "Wszyscy są gotowi"}
+              : enough
+                ? "Wszyscy są gotowi"
+                : "Nie wszyscy grają"}
         </p>
         <p className="mt-1 text-sm text-muted">
           {gone
@@ -97,7 +101,7 @@ export function LobbyView({ game, onChange }: { game: GameState; onChange: (g: G
         statusOf={statusOf}
         myId={myId}
         onRemove={
-          gone || active.length <= MIN_PLAYERS
+          gone || game.teams || active.length <= MIN_PLAYERS
             ? undefined
             : (pid) => onChange({ ...game, players: game.players.filter((p) => p.id !== pid) })
         }
@@ -112,11 +116,19 @@ export function LobbyView({ game, onChange }: { game: GameState; onChange: (g: G
         </div>
       )}
 
-      {(gone || (lobby && !enoughPlayers(active.length))) && (
+      {(gone || (lobby && !enough)) && (
         <div role="status" className="flex flex-col gap-3 rounded-2xl bg-surface p-4 ring-1 ring-line">
           {!gone && (
             <p>
-              <strong>Za mało graczy.</strong> Gra ligowa jest od {MIN_PLAYERS} osób.
+              {game.teams ? (
+                <>
+                  <strong>Nie wszyscy grają.</strong> Drużyny muszą być równe, więc wylosuj je od nowa.
+                </>
+              ) : (
+                <>
+                  <strong>Za mało graczy.</strong> Gra ligowa jest od {MIN_PLAYERS} osób.
+                </>
+              )}
             </p>
           )}
           <Button

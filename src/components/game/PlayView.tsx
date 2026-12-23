@@ -25,7 +25,7 @@ import {
 } from "@/lib/game/engine";
 import { EliminationHeadline, Lives, RoundNote, RoundScore } from "./EliminationParts";
 import { eliminationOf, isElimination, roundNote, roundResultText } from "@/lib/game/elimination";
-import { ELIMINATION } from "@/lib/game/modes";
+import { countsDown, ELIMINATION } from "@/lib/game/modes";
 import { isSniper, sniperFieldName, sniperNote, sniperOf, type SniperGame } from "@/lib/game/sniper";
 import type { GameState } from "@/lib/game/types";
 import type { Achievement } from "@/lib/game/achievements";
@@ -42,11 +42,13 @@ import { DartPad, NO_DARTS, type PendingDarts, type SavedSeries } from "./DartPa
 import { Keypad } from "./Keypad";
 import { DARTS_EXAMPLE, gameUnderstand, SUM_EXAMPLE, VoiceBar } from "./VoiceEntry";
 import { SniperHeadline, SniperPad } from "./SniperParts";
+import { isTeamGame, teamOf } from "@/lib/game/teams";
+import { TeamRows } from "./TeamParts";
+import { MEDALS } from "./FinalStandings";
 import { SinceFinish } from "./SinceFinish";
 import { GameClock } from "./GameClock";
 import { useNow } from "@/lib/useNow";
 
-const MEDALS = ["🥇", "🥈", "🥉"];
 /** Do komunikatu głosowego: „kończy na drugim miejscu”. */
 const ORDINALS = ["pierwszym", "drugim", "trzecim", "czwartym", "piątym", "szóstym", "siódmym", "ósmym", "dziewiątym", "dziesiątym"];
 
@@ -87,7 +89,10 @@ export function PlayView({
   const player = currentPlayer(game)!;
   // Killer, Przetrwanie i Snajper: bez celu, więc żadna seria nie jest „za duża” ani „równa”.
   const elim = isElimination(game) ? eliminationOf(game) : null;
-  const remaining = game.mode ? Infinity : remainingFor(game, player.id);
+  const down = countsDown(game.mode);
+  const team = teamOf(game, player.id);
+  const accent = team?.color ?? colorOf(player.id);
+  const remaining = down ? remainingFor(game, player.id) : Infinity;
   const darts = mode === "darts" ? pending.darts : [];
   // Podpowiedź, jak skończyć równo rzutkami, które zostały w tej serii.
   const hint = checkout(remaining - darts.reduce((a, b) => a + b, 0), DARTS_PER_TURN - darts.length);
@@ -106,8 +111,8 @@ export function PlayView({
         : turn.bust
         ? `${player.name}, za dużo.`
         : place
-          ? `${player.name} kończy na ${ORDINALS[place - 1] ?? `${place}.`} miejscu!`
-          : `${player.name}, zostało ${remainingFor(next, player.id)}.`;
+          ? `${team ? `Drużyna ${team.name}` : player.name} kończy na ${ORDINALS[place - 1] ?? `${place}.`} miejscu!`
+          : `${player.name}, ${team ? "drużynie " : ""}zostało ${remainingFor(next, player.id)}.`;
       say(nextPlayer ? `${first} Teraz rzuca ${nextPlayer.name}.` : `${first} Koniec gry.`);
     }
     // Krótkie potwierdzenie dotykiem (Android; iPhone nie obsługuje wibracji w przeglądarce).
@@ -175,7 +180,7 @@ export function PlayView({
       {/* Najważniejsze: kto rzuca i ile mu zostało. */}
       <section
         className="shrink-0 rounded-3xl px-3 pt-2 pb-2.5 text-center text-white transition-[background-image] duration-300"
-        style={accentBackground(colorOf(player.id))}
+        style={accentBackground(accent)}
       >
         <div className="flex items-center justify-between">
           <Link
@@ -203,35 +208,36 @@ export function PlayView({
         </div>
         {sniper ? <SniperHeadline s={sniper} /> : elim ? <EliminationHeadline e={elim} id={player.id} /> : <p className="text-6xl leading-tight font-bold tabular-nums max-[380px]:text-5xl [@media(min-width:48rem)_and_(min-height:36rem)]:text-8xl">{remaining}</p>}
         {/* Podpowiedź zakończenia zastępuje podpis „zostało”, żeby nie zabierać miejsca. */}
-        {game.mode ? null : hint ? (
+        {!down ? null : hint ? (
           <p className="mx-auto w-fit rounded-full bg-white/20 px-3 font-mono text-lg leading-snug font-bold land:text-2xl">
             <span className="font-sans text-sm font-semibold opacity-90">🎯 kończ: </span>
             {formatCheckout(hint)}
           </p>
         ) : (
           <p className="mt-1 text-sm uppercase tracking-wider opacity-90">
-            zostało · gra do {game.settings.target}
+            {team ? `${team.name} · zostało` : `zostało · gra do ${game.settings.target}`}
           </p>
         )}
       </section>
 
       <ol
         aria-label="Wyniki"
-        className={`-mx-0.5 grid min-h-0 flex-1 content-start gap-1.5 overflow-y-auto p-0.5 land:col-start-1 land:gap-2 ${game.players.length > 3 ? "grid-cols-2" : "grid-cols-1"}`}
+        className={`-mx-0.5 grid min-h-0 flex-1 content-start gap-1.5 overflow-y-auto p-0.5 land:col-start-1 land:gap-2 ${(game.teams ?? game.players).length > 3 ? "grid-cols-2" : "grid-cols-1"}`}
       >
-        {game.mode && (
+        {(elim || sniper) && (
           <li className="col-span-full empty:hidden">
             <RoundNote text={elim ? roundNote(game, elim) : sniper && sniperNote(game, sniper)} />
           </li>
         )}
-        {game.players.map((p) => {
+        {isTeamGame(game) && <TeamRows game={game} currentId={player.id} now={now} />}
+        {!team && game.players.map((p) => {
           const active = p.id === player.id;
           const place = placeOf(game, p.id);
           const last = lastTurnOf(game, p.id);
           const left = remainingFor(game, p.id);
           const stats = playerStats(game, p.id);
           // Blisko końca: brakuje tyle, ile da się trafić jedną rzutką.
-          const close = !game.mode && !place && left > 0 && isValidDart(left);
+          const close = down && !place && left > 0 && isValidDart(left);
           return (
             <li
               key={p.id}
@@ -338,7 +344,9 @@ export function PlayView({
           <div className="flex flex-col gap-3 rounded-2xl bg-surface-2 p-4 ring-1 ring-line">
             <p className="text-lg font-semibold">Zakończyć grę teraz?</p>
             <p className="text-muted">
-              Pozostali gracze dostaną miejsca według tego, ile im zostało. Gra trafi do rankingu.
+              {team
+                ? "Pozostałe drużyny dostaną miejsca według tego, ile im zostało."
+                : "Pozostali gracze dostaną miejsca według tego, ile im zostało. Gra trafi do rankingu."}
             </p>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -355,7 +363,7 @@ export function PlayView({
           </div>
         ) : (
           <>
-            {!game.mode && <VoiceBar
+            {down && <VoiceBar
               key={`${player.id}-${game.turns.length}-${darts.length}`}
               offKey={game.id ?? "gra"}
               who={player.name}
