@@ -77,8 +77,9 @@ export function teamOf(game: GameState, playerId: PlayerId): Team | null {
   return game.teams?.find((t) => t.players.includes(playerId)) ?? null;
 }
 
-/** Rewanż w tych samych drużynach: zaczyna następna drużyna (i następna osoba w poprzedniej). */
-export function rotateTeams([first, ...rest]: Team[]): Team[] {
-  const [lead, ...others] = first.players;
-  return [...rest, { ...first, players: [...others, lead] }];
+/** Rewanż: składy losowane od nowa, nazwy i kolory zostają, a zaczyna następna drużyna. */
+export function redrawTeams([first, ...rest]: Team[], seed: string): Team[] {
+  const looks = [...rest, first];
+  const drawn = drawTeams(looks.flatMap((t) => t.players), looks.length, seed);
+  return looks.map((t, i) => ({ ...t, players: drawn[i].players }));
 }

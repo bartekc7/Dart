@@ -1,7 +1,7 @@
 import { eliminationOf, isElimination } from "./elimination";
 import { countsDown, type GameMode } from "./modes";
 import { isSniper, isSniperSeries, sniperOf, sniperPoints } from "./sniper";
-import { areTeams, isTeamGame, rotateTeams, TEAM_TARGETS, teamOf, throwOrder } from "./teams";
+import { areTeams, isTeamGame, redrawTeams, TEAM_TARGETS, teamOf, throwOrder } from "./teams";
 import type { GameState, Placement, Player, PlayerId, Team, Turn } from "./types";
 
 export const MAX_SCORE_PER_TURN = 180;
@@ -322,7 +322,7 @@ export function standings(state: GameState): Placement[] {
  * (pierwszy przechodzi na koniec), żeby nie zaczynał zawsze ten sam.
  */
 export function rematch(state: GameState): GameState {
-  if (isTeamGame(state)) return createTeamGame(state.players, rotateTeams(state.teams), state.settings.target);
+  if (isTeamGame(state)) return createTeamGame(state.players, redrawTeams(state.teams, newId()), state.settings.target);
   const [first, ...rest] = state.players;
   const players = first ? [...rest, first] : [];
   return state.mode && state.mode !== "teams" ? createModeGame(players, state.mode, state.settings.target) : createGame(players, state.settings.target);

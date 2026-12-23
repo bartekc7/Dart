@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyTurn, canEndEarly, createTeamGame, currentPlayer, endGame, finishedAt, isGameOver, placeOf, rematch, remainingFor, standings, undoLastTurn, winnerName } from "./engine";
 import { seriesLog } from "./series";
-import { areTeams, drawTeams, parseTeams, teamSplits, throwOrder } from "./teams";
+import { areTeams, drawTeams, parseTeams, redrawTeams, teamSplits, throwOrder } from "./teams";
 import type { GameState, Team } from "./types";
 
 const P = ["a1", "a2", "b1", "b2", "c1", "c2"].map((id) => ({ id, name: id.toUpperCase() }));
@@ -70,10 +70,13 @@ describe("Wojna drużyn", () => {
     expect(places(endGame(play(game(3), 180, 50, 50, 21)))).toEqual({ a1: 1, a2: 1, b1: 2, b2: 2, c1: 3, c2: 3 });
   });
 
-  it("rewanż: te same drużyny, zaczyna następna", () => {
-    const r = rematch(game(2));
-    expect(r.players.map((p) => p.id)).toEqual(["b1", "a2", "b2", "a1"]);
+  it("rewanż: składy losowane od nowa, nazwy zostają, zaczyna następna drużyna", () => {
+    const r = rematch(game(3));
+    expect(r.teams!.map((t) => t.name)).toEqual(["Czerwoni", "Zieloni", "Orły"]);
+    expect(r.players.map((p) => p.id).sort()).toEqual(P.map((p) => p.id));
     expect(areTeams(r.teams!, r.players)).toBe(true);
+    const splits = Array.from({ length: 20 }, (_, i) => redrawTeams(T, `s${i}`).map((t) => [...t.players].sort().join()).sort().join("|"));
+    expect(new Set(splits).size).toBeGreaterThan(1);
   });
 
   it("odrzuca nierówne drużyny i czyści dane z sieci", () => {
