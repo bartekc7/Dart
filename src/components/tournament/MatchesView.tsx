@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { MEDALS } from "@/components/game/FinalStandings";
 import { useOrderRows, usePlayerColors, usePlayerIcons } from "@/components/league/LeagueProvider";
+import { SeriesLine, SeriesNote, useGameSeries } from "@/components/league/GameSeries";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { FormError } from "@/components/ui/Field";
 import { PlayerDot } from "@/components/ui/PlayerDot";
@@ -162,16 +163,25 @@ export function MatchesView({
       <section key={r.name}>
         <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-muted">{r.name}</h2>
         <ol className="flex flex-col gap-2">
-          {r.matches.map((m) => (
-            <li key={m.no} className="flex flex-col gap-2 rounded-2xl bg-surface p-3 ring-1 ring-line">
-              {t.kind === "bracket" && <p className="-mb-1 text-xs text-muted">Mecz {m.no}</p>}
-              <div className="flex flex-col gap-1">
-                <Side slot={m.a} match={m} nameOf={nameOf} myId={myId} />
-                <Side slot={m.b} match={m} nameOf={nameOf} myId={myId} />
-              </div>
-              {actions(m)}
-            </li>
-          ))}
+          {r.matches.map((m) => {
+            const result = t.results.find((x) => x.no === m.no);
+            if (result && !result.walkover)
+              return (
+                <PlayedMatch key={result.gameId} m={m} gameId={result.gameId} title={t.kind === "bracket" ? `Mecz ${m.no}` : null} nameOf={nameOf} myId={myId} confirming={undoOf === m.no}>
+                  {actions(m)}
+                </PlayedMatch>
+              );
+            return (
+              <li key={m.no} className="flex flex-col gap-2 rounded-2xl bg-surface p-3 ring-1 ring-line">
+                {t.kind === "bracket" && <p className="-mb-1 text-xs text-muted">Mecz {m.no}</p>}
+                <div className="flex flex-col gap-1">
+                  <Side slot={m.a} match={m} nameOf={nameOf} myId={myId} />
+                  <Side slot={m.b} match={m} nameOf={nameOf} myId={myId} />
+                </div>
+                {actions(m)}
+              </li>
+            );
+          })}
           {r.bye && (
             <li className="rounded-2xl border border-dashed border-line p-3">
               <Side slot={r.bye} nameOf={nameOf} myId={myId} />
@@ -193,6 +203,51 @@ export function MatchesView({
       <FormError message={error} />
       {t.kind === "bracket" ? rounds(bracket.rounds) : <RoundRobinRounds rounds={bracket.rounds} render={rounds} />}
     </>
+  );
+}
+
+/** Rozegrany mecz: po dotknięciu serie obu graczy. `children` – cofanie wyniku. */
+function PlayedMatch({
+  m,
+  gameId,
+  title,
+  nameOf,
+  myId,
+  confirming,
+  children,
+}: {
+  m: BracketMatch;
+  gameId: string;
+  title: string | null;
+  nameOf: (id: string) => string;
+  myId: string;
+  confirming: boolean;
+  children: ReactNode;
+}) {
+  const { open, shown, error, label, toggle } = useGameSeries(gameId);
+  return (
+    // Jak w historii gier: dotknąć można całej karty.
+    <li onClick={toggle} className="cursor-pointer rounded-2xl bg-surface p-3 pb-1 ring-1 ring-line">
+      {title && <p className="mb-1 text-xs text-muted">{title}</p>}
+      <div className="flex flex-col gap-1">
+        {[m.a, m.b].map((slot) => (
+          <div key={slot.player}>
+            <Side slot={slot} match={m} nameOf={nameOf} myId={myId} />
+            {shown && <SeriesLine list={shown[slot.player!]} className="pl-7" />}
+          </div>
+        ))}
+      </div>
+      {shown && <SeriesNote series={shown} />}
+      {open && error && <p className="mt-2 text-sm text-red">{error}</p>}
+      <div className="flex flex-wrap items-center justify-between text-sm text-muted">
+        <button type="button" aria-expanded={open} className="min-h-11 pr-4">
+          {label}
+        </button>
+        <div onClick={(e) => e.stopPropagation()} className={`cursor-default ${confirming ? "mb-2 basis-full text-ink" : ""}`}>
+          {children}
+        </div>
+      </div>
+    </li>
   );
 }
 

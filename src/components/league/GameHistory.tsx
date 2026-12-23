@@ -10,9 +10,9 @@ import { formatDuration } from "@/lib/game/engine";
 import { gameTitle } from "@/lib/game/modes";
 import { TOURNAMENT_KINDS } from "@/lib/game/tournament";
 import type { GameRecord } from "@/lib/game/history";
-import type { GameSeries } from "@/lib/game/series";
 import type { TournamentRecord } from "@/lib/server/tournaments";
 import { useLeague, usePlayerColors, usePlayerIcons } from "./LeagueProvider";
+import { SeriesLine, SeriesNote, useGameSeries, type Series } from "./GameSeries";
 import { Loading } from "./StatusScreens";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
@@ -66,8 +66,6 @@ function TournamentCard({ t }: { t: TournamentRecord }) {
 /** Wszystkie gry ligi; organizator może usunąć grę zapisaną przez pomyłkę. */
 export function GameHistory() {
   const { state, refresh } = useLeague();
-  const colorOf = usePlayerColors();
-  const iconOf = usePlayerIcons();
   const organizer = state.status === "ready" && state.data.me?.member.isOrganizer === true;
   const [games, setGames] = useState<GameRecord[] | null>(null);
   const [tournaments, setTournaments] = useState<TournamentRecord[]>([]);
@@ -150,29 +148,11 @@ export function GameHistory() {
   );
 }
 
-type Series = Record<string, GameSeries[]>;
-
 /** Gra w historii: miejsca graczy, a po dotknięciu serie każdego z nich. `children` – usuwanie (organizator). */
 function GameCard({ game: g, children }: { game: GameRecord; children: ReactNode }) {
   const colorOf = usePlayerColors();
   const iconOf = usePlayerIcons();
-  const [open, setOpen] = useState(false);
-  const [series, setSeries] = useState<Series | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  async function toggle() {
-    setOpen(!open);
-    if (open || series) return;
-    setError(null);
-    try {
-      setSeries((await api<{ series: Series }>(`/api/games/${encodeURIComponent(g.id)}`)).series);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }
-
-  const shown = open ? series : null;
-  const all = shown && Object.values(shown).flat();
+  const { open, shown, error, label, toggle } = useGameSeries(g.id);
   return (
     // Dotknąć można całej karty; kliknięcie przycisku „Zobacz serie” też dochodzi tutaj.
     <li onClick={toggle} className="cursor-pointer rounded-2xl bg-surface p-3 ring-1 ring-line">
@@ -204,50 +184,20 @@ function GameCard({ game: g, children }: { game: GameRecord; children: ReactNode
                   </span>
                 )}
               </div>
-              {shown && r.id && <SeriesLine list={shown[r.id]} />}
+              {shown && r.id && <SeriesLine list={shown[r.id]} className="pl-8" />}
             </li>
           ))
         )}
       </ol>
-      {all && (
-        <p className="mt-2.5 text-xs text-muted empty:hidden">
-          {[
-            all.length === 0 && "Ta gra nie ma zapisanych serii.",
-            all.some((s) => s.bust) && "Przekreślone: za dużo, nie liczy się.",
-            all.some((s) => s.playoff) && "Przerywana ramka: dogrywka.",
-          ]
-            .filter(Boolean)
-            .join(" ")}
-        </p>
-      )}
+      {shown && <SeriesNote series={shown} />}
       {open && error && <p className="mt-2 text-sm text-red">{error}</p>}
       <div className="mt-2 flex flex-wrap items-center justify-between">
         <button type="button" aria-expanded={open} className="-my-2 py-2 pr-4 text-sm text-muted">
-          {!open ? "Zobacz serie ›" : series || error ? "Zwiń" : "Wczytuję…"}
+          {label}
         </button>
         {children}
       </div>
     </li>
-  );
-}
-
-/** Serie gracza po kolei. */
-function SeriesLine({ list = [], indent = true }: { list?: GameSeries[]; indent?: boolean }) {
-  if (list.length === 0) return null;
-  return (
-    <ol aria-label="Serie" className={`mt-1 flex flex-wrap gap-1 text-ink ${indent ? "pl-8" : ""}`}>
-      {list.map((s, i) => (
-        <li
-          key={i}
-          className={`min-w-9 rounded-lg border px-1.5 text-center font-mono text-sm tabular-nums ${
-            s.playoff ? "border-dashed border-muted" : "border-transparent bg-surface-2"
-          } ${s.bust ? "text-red line-through" : ""}`}
-        >
-          {s.scored}
-          {(s.bust || s.playoff) && <span className="sr-only">{s.bust ? " za dużo" : " dogrywka"}</span>}
-        </li>
-      ))}
-    </ol>
   );
 }
 
@@ -269,7 +219,7 @@ function TeamResults({ game, series }: { game: GameRecord; series: Series | null
               members.map((r) => (
                 <div key={r.id} className="mt-1 text-sm text-muted">
                   {r.name}
-                  <SeriesLine list={series[r.id!]} indent={false} />
+                  <SeriesLine list={series[r.id!]} />
                 </div>
               ))
             ) : (

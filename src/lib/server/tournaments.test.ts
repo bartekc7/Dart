@@ -2,7 +2,7 @@ import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { scheduleOf } from "../game/tournament";
 import { ensureSchema } from "./db";
-import { addMember, clearLeague, createLeague, deleteGame, leagueGames, leagueRanking, memberStats, newDeviceToken, publishLiveGame, recentGamesOf, removeMember, requireMe, saveGame, type Me } from "./league";
+import { addMember, clearLeague, createLeague, deleteGame, gameSeries, leagueGames, leagueRanking, memberStats, newDeviceToken, publishLiveGame, recentGamesOf, removeMember, requireMe, saveGame, type Me } from "./league";
 import {
   answerTournament,
   cancelTournament,
@@ -107,6 +107,7 @@ describe.skipIf(!url)("turnieje w bazie", () => {
     await expect(walkover(db, as(ids[1]), id, 2, d)).rejects.toThrow(/tylko organizator/);
     await expect(walkover(db, me, id, 2, a)).rejects.toThrow(/walkowerem/);
     await walkover(db, me, id, 2, d);
+    expect(await gameSeries(db, me.league.id, `${id}-1`)).toEqual({ [b]: [{ scored: 101 }] });
     expect((await getTournament(db, me, id)).results.map((r) => [r.no, r.winner, r.walkover])).toEqual([[1, b, false], [2, d, true]]);
 
     await saveGame(db, me, play(id, 3, [d, b]));
