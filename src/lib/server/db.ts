@@ -227,6 +227,19 @@ create table if not exists season_names (
   name text not null,
   primary key (league_id, season)
 );
+-- Powiadomienia o zaproszeniach: zapis telefonu (jeden na urządzenie) i klucze serwera.
+create table if not exists push_subs (
+  token_hash text primary key,
+  endpoint text not null,
+  p256dh text not null,
+  auth text not null,
+  created_at timestamptz not null default now()
+);
+create table if not exists push_keys (
+  id integer primary key,
+  public_key text not null,
+  private_key text not null
+);
 -- Wersja schematu: gdy się zgadza, przy starcie nie trzeba nic zakładać ani naprawiać.
 create table if not exists schema_meta (
   key text primary key,

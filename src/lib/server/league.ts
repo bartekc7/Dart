@@ -651,7 +651,7 @@ export async function publishLiveGame(db: Db, me: Me, input: GameInput & { rev?:
   if (!Number.isSafeInteger(rev) || rev < 0) throw new UserError("Niepełne dane gry.");
   const id = typeof input.id === "string" ? input.id : "";
   // Anulowana gra już nie wraca – telefon liczący dostaje `cancelled` i czyści ją u siebie.
-  if (await isCancelled(db, me.league.id, id)) return { updated: false, created: false, cancelled: true };
+  if (await isCancelled(db, me.league.id, id)) return { updated: false, created: false, cancelled: true, invited: [] };
   const state = await replayGame(db, me, input);
   const ids = state.players.map((p) => p.id);
   const { rows: cur } = await db.query("select lobby from live_games where id = $1 and league_id = $2", [id, me.league.id]);
@@ -686,9 +686,12 @@ export async function publishLiveGame(db: Db, me: Me, input: GameInput & { rev?:
     [state.id, me.league.id, JSON.stringify(state), me.member.id, isGameOver(state), rev, nextLobby && JSON.stringify(nextLobby)],
   );
   // Anulowanie mogło wejść między sprawdzeniem a zapisem.
-  if (rowCount === 0 && (await isCancelled(db, me.league.id, id))) return { updated: false, created: false, cancelled: true };
+  if (rowCount === 0 && (await isCancelled(db, me.league.id, id))) return { updated: false, created: false, cancelled: true, invited: [] };
   // `created` – pierwszy stan tej gry (start gry w rejestrze zdarzeń).
-  return { updated: rowCount === 1, created: rows[0]?.inserted === true, cancelled: false };
+  const created = rows[0]?.inserted === true;
+  // `invited` – kto właśnie dostał zaproszenie (przy zmianie składu tylko nowi), do powiadomień.
+  const invited = rowCount === 1 && nextLobby && (created || lobby) ? nextLobby.need.filter((p) => !lobby?.need.includes(p)) : [];
+  return { updated: rowCount === 1, created, cancelled: false, invited };
 }
 
 /**

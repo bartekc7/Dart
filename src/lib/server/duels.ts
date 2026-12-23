@@ -512,18 +512,19 @@ export async function setDuelLive(
   ]);
 }
 
-/** Rewanż: nowe zaproszenie dla tego samego rywala; zaczyna przegrany. */
-export async function rematchDuel(db: Db, token: string | undefined, id: string): Promise<{ id: string }> {
+/** Rewanż: nowe zaproszenie dla tego samego rywala; zaczyna przegrany. `created` = false, gdy ktoś już je wysłał. */
+export async function rematchDuel(db: Db, token: string | undefined, id: string): Promise<{ id: string; created: boolean }> {
   const me = await requireProfile(db, token);
   await housekeeping(db);
   const r = await myRow(db, me, id);
   if (r.status !== "finished") throw new UserError("Rewanż można zaproponować po skończonej grze.", 409);
-  if (r.rematch_id) return { id: r.rematch_id as string };
+  if (r.rematch_id) return { id: r.rematch_id as string, created: false };
   const rivalId = (r.inviter_id === me.id ? r.rival_id : r.inviter_id) as string;
   await getReady(db, me);
   await requireFreeRival(db, rivalId);
   const loser = rematchStarter(r.state as GameState, (r.winner_id as string) ?? null);
-  return { id: await insertInvite(db, me, rivalId, r.target as number, loser === me.id ? "inviter" : "rival", r.id as string) };
+  const rematch = await insertInvite(db, me, rivalId, r.target as number, loser === me.id ? "inviter" : "rival", r.id as string);
+  return { id: rematch, created: true };
 }
 
 /** Moje zakończone gry 1 na 1 (opcjonalnie tylko z jednym rywalem). */

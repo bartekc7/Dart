@@ -52,8 +52,12 @@ export async function handle(fn: (db: Db) => Promise<NextResponse>, req?: NextRe
 }
 
 /** Praca po wysłaniu odpowiedzi; poza żądaniem (np. w testach) – od razu. */
-function later(run: () => Promise<unknown>) {
-  const task = () => run().then(() => undefined);
+export function later(run: () => Promise<unknown>) {
+  const task = () =>
+    run().then(
+      () => undefined,
+      (e) => console.error(e),
+    );
   try {
     after(task);
   } catch {
