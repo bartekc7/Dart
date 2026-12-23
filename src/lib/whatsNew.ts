@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-23-3",
+    date: "23 grudnia",
+    items: [
+      {
+        icon: "🔔",
+        title: "Powiadomienia o zaproszeniu do gry",
+        text: "Telefon może dać znać, że ktoś zaprasza Cię do gry ligowej albo 1 na 1, także gdy jest zablokowany. Włącz to w Opcjach › Powiadomienia. Na iPhonie Dart musi być na ekranie początkowym.",
+      },
+    ],
+  },
+  {
     id: "2026-12-23-2",
     date: "23 grudnia",
     items: [

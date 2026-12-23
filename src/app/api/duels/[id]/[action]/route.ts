@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { deviceToken, handle, readJson, track } from "@/lib/server/http";
+import { deviceToken, handle, later, readJson, track } from "@/lib/server/http";
 import {
   acceptDuel,
   cancelDuel,
@@ -9,6 +9,7 @@ import {
   submitDuelTurn,
   undoDuelTurn,
 } from "@/lib/server/duels";
+import { notifyDuelInvite } from "@/lib/server/push";
 import { UserError } from "@/lib/server/league";
 
 /** Akcje w grze 1 na 1: przyjęcie, odmowa, anulowanie, seria, cofnięcie, rzutki na żywo, rewanż. */
@@ -42,8 +43,9 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/duels/[id]/
         await setDuelLive(db, token, id, body);
         return NextResponse.json({ ok: true });
       case "rematch": {
-        const out = await rematchDuel(db, token, id);
+        const { created, ...out } = await rematchDuel(db, token, id);
         track(db, { type: "duel_invite", token });
+        if (created) later(() => notifyDuelInvite(db, out.id));
         return NextResponse.json(out);
       }
       default:

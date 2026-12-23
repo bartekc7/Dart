@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { deviceToken, handle, readJson, track } from "@/lib/server/http";
+import { deviceToken, handle, later, readJson, track } from "@/lib/server/http";
+import { notifyGameInvite } from "@/lib/server/push";
 import { deleteLiveGame, liveGame, publishLiveGame, requireMe } from "@/lib/server/league";
 
 type Ctx = RouteContext<"/api/live/[id]">;
@@ -21,8 +22,9 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
   return handle(async (db) => {
     const me = await requireMe(db, deviceToken(req));
     const body = await readJson(req);
-    const out = await publishLiveGame(db, me, { ...body, id });
+    const { invited, ...out } = await publishLiveGame(db, me, { ...body, id });
     if (out.created) track(db, { type: "game_start", memberId: me.member.id, token: deviceToken(req) });
+    if (invited.length) later(() => notifyGameInvite(db, id, invited));
     return NextResponse.json(out);
   }, req);
 }
