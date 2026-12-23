@@ -476,7 +476,12 @@ export interface GameInput {
   ended?: unknown;
   /** Pierwsza rzutka gry (ms). */
   startedAt?: unknown;
+  /** Ile ms temu gra się skończyła (wynik bez zasięgu dochodzi później). */
+  finishedAgo?: unknown;
 }
+
+/** Najstarszy wynik, któremu wierzymy co do daty (telefon ponawia wysyłkę do 30 dni). */
+const MAX_FINISHED_AGO_MS = 31 * 24 * 60 * 60 * 1000;
 
 /** Najdłuższa gra, której czas zapisujemy (dłuższa to raczej zapomniany telefon). */
 const MAX_GAME_MS = 12 * 60 * 60 * 1000;
@@ -787,7 +792,7 @@ export async function saveGame(db: Db, me: Me, input: GameInput): Promise<{ crea
   const target = state.settings.target;
   if (!isGameOver(state)) throw new UserError("Gra nie jest zakończona.");
 
-  const { rows } = await db.query("select league_id from games where id = $1", [id]);
+  const { rows } = await db.query("select league_id, finished_at from games where id = $1", [id]);
   if (rows[0] && rows[0].league_id !== me.league.id) throw new UserError("Nie można zapisać tej gry.", 403);
 
   // Czas gry: od pierwszej rzutki do ostatniej serii (stare wersje aplikacji go nie wysyłają).
@@ -796,11 +801,16 @@ export async function saveGame(db: Db, me: Me, input: GameInput): Promise<{ crea
   const startedAt = timed ? new Date(gameStart(state)!) : null;
   const endedAt = timed ? new Date(gameEnd(state)!) : null;
 
+  // Data w historii (i sezon) to koniec gry, nie chwila wysłania; ponowny zapis jej nie zmienia.
+  const ago = Number(input.finishedAgo);
+  const finishedAt: Date =
+    rows[0]?.finished_at ?? new Date(Date.now() - (ago > 0 && ago <= MAX_FINISHED_AGO_MS ? ago : 0));
+
   await db.query("delete from games where id = $1", [id]);
   await db.query(
-    `insert into games (id, league_id, target, turns, created_by, started_at, ended_at)
-     values ($1, $2, $3, $4, $5, $6, $7)`,
-    [id, me.league.id, target, JSON.stringify(state.turns), me.member.id, startedAt, endedAt],
+    `insert into games (id, league_id, target, turns, created_by, started_at, ended_at, finished_at)
+     values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [id, me.league.id, target, JSON.stringify(state.turns), me.member.id, startedAt, endedAt, finishedAt],
   );
   for (const s of standings(state)) {
     await db.query("insert into game_results (game_id, member_id, place) values ($1, $2, $3)", [
@@ -809,6 +819,11 @@ export async function saveGame(db: Db, me: Me, input: GameInput): Promise<{ crea
       s.place,
     ]);
   }
+  // Końcówka gry bez zasięgu nie doszła do podglądu – bez tego u innych dalej „trwa gra”.
+  await db.query(
+    "update live_games set finished = true, state = $3, updated_at = now() where id = $1 and league_id = $2 and not finished",
+    [id, me.league.id, JSON.stringify(state)],
+  );
   return { created: !rows[0] };
 }
 
@@ -900,6 +915,11 @@ export interface LeagueRanking {
   season: string;
   /** Liga ma jakiekolwiek gry (także z poprzednich sezonów). */
   anyGames: boolean;
+  /**
+   * Tylko dopóki w bieżącym sezonie nie ma gier: ranking ostatniego sezonu z grami.
+   * Służy wyłącznie do ułożenia kolejności rzucania w pierwszej grze nowego sezonu.
+   */
+  previousRows?: RankingRow[];
 }
 
 /** Ranking bieżącego sezonu (kwartał w czasie polskim): wszystkie jego gry. */
@@ -912,7 +932,11 @@ export async function leagueRanking(db: Db, leagueId: string, now: Date = new Da
     (await db.query("select 1 from games where league_id = $1 limit 1", [leagueId])).rows.length > 0;
   const season = seasonKey(now);
   const name = (await seasonNames(db, leagueId)).get(season);
-  return { ...current, season, anyGames, ...(name ? { seasonName: name } : {}) };
+  const previousRows =
+    current.games === 0 && anyGames
+      ? computeSeasons(await rankedGames(db, leagueId), now).find((s) => s.key !== season)?.rows
+      : undefined;
+  return { ...current, season, anyGames, ...(name ? { seasonName: name } : {}), ...(previousRows ? { previousRows } : {}) };
 }
 
 async function seasonNames(db: Db, leagueId: string): Promise<Map<string, string>> {
