@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { eliminationOf, roundNote } from "./elimination";
 import { applyTurn, createModeGame, currentPlayer, isGameOver, rematch, standings, undoLastTurn } from "./engine";
-import type { GameMode } from "./modes";
+import type { EliminationMode } from "./modes";
 import { seriesLog } from "./series";
 import type { GameState } from "./types";
 
@@ -11,9 +11,9 @@ const P = [
   { id: "m", name: "Marek" },
   { id: "b", name: "Bartek" },
 ];
-const play = (mode: GameMode, scores: number[], n = 4) =>
+const play = (mode: EliminationMode, scores: number[], n = 4) =>
   scores.reduce((g, s) => applyTurn(g, s), createModeGame(P.slice(0, n), mode));
-const elim = (g: GameState) => eliminationOf(g as GameState & { mode: GameMode });
+const elim = (g: GameState) => eliminationOf(g as GameState & { mode: EliminationMode });
 const places = (g: GameState) => Object.fromEntries(standings(g).map((s) => [s.player.id, s.place]));
 
 describe("Przetrwanie", () => {

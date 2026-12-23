@@ -6,6 +6,7 @@ import { usePlayerColors, usePlayerIcons } from "@/components/league/LeagueProvi
 import { formatRecord, recordLabel, summarizeEvents } from "@/lib/game/records";
 import { PlayerDot } from "@/components/ui/PlayerDot";
 import { finishTime, formatDuration, playerStats, standings } from "@/lib/game/engine";
+import { isSniper, sniperOf } from "@/lib/game/sniper";
 import type { GameState } from "@/lib/game/types";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
@@ -24,6 +25,7 @@ export function FinalStandings({ game, myId }: { game: GameState; myId?: string 
   const iconOf = usePlayerIcons();
   const events = useGameRecords(game);
   const records = events ? summarizeEvents(events) : [];
+  const sniper = isSniper(game) ? sniperOf(game) : null;
   return (
     <ol className="flex flex-col gap-2" aria-label="Klasyfikacja">
       {standings(game).map((s) => {
@@ -45,7 +47,7 @@ export function FinalStandings({ game, myId }: { game: GameState; myId?: string 
                 {s.player.id === myId && <span className="shrink-0 font-normal text-muted">(Ty)</span>}
               </span>
               <span className="block text-sm text-muted">
-                {stats.series} {seriesWord(stats.series)} · rzucone {stats.thrown}
+                {sniper ? hitsLabel(game, s.player.id) : `${stats.series} ${seriesWord(stats.series)} · rzucone ${stats.thrown}`}
                 {!s.finished && !game.mode && ` · zostało ${s.remaining}`}
                 {s.outRound && ` · odpada w rundzie ${s.outRound}`}
                 {s.finished && finishTime(game, s.player.id) !== null && ` · ⏱ ${formatDuration(finishTime(game, s.player.id)!)}`}
@@ -61,8 +63,8 @@ export function FinalStandings({ game, myId }: { game: GameState; myId?: string 
                 ))}
             </span>
             <span className="text-right">
-              <span className="block font-mono text-xl font-bold tabular-nums">{fmt(stats.average)}</span>
-              <span className="block text-xs text-muted">śr. na serię</span>
+              <span className="block font-mono text-xl font-bold tabular-nums">{sniper ? sniper.scores.get(s.player.id) : fmt(stats.average)}</span>
+              <span className="block text-xs text-muted">{sniper ? "pkt" : "śr. na serię"}</span>
             </span>
           </li>
         );
@@ -71,8 +73,17 @@ export function FinalStandings({ game, myId }: { game: GameState; myId?: string 
   );
 }
 
+/** Snajper: „trafione 8 z 15” bez dogrywki, a gdy gracz w niej rzucał, z dopiskiem. */
+function hitsLabel(game: GameState, id: string): string {
+  const turns = game.turns.filter((t) => t.playerId === id);
+  const darts = turns.slice(0, game.settings.target).flatMap((t) => t.darts ?? []);
+  return `trafione ${darts.filter((d) => d > 0).length} z ${darts.length}${turns.length > game.settings.target ? " · dogrywka" : ""}`;
+}
+
 /** Kilka liczb z całej gry. */
-export function GameStats({ game }: { game: GameState }) {
+export function GameStats({ game: played }: { game: GameState }) {
+  // Snajper: dogrywka tylko rozstrzyga remis, więc nie wchodzi do liczb z gry.
+  const game = isSniper(played) ? { ...played, turns: played.turns.slice(0, played.settings.target * played.players.length) } : played;
   const all = game.players.map((p) => ({ name: p.name, ...playerStats(game, p.id) }));
   const best = all.reduce((a, b) => (b.best > a.best ? b : a), all[0]);
   const series = all.reduce((n, p) => n + p.series, 0);
@@ -98,7 +109,7 @@ export function GameStats({ game }: { game: GameState }) {
       {/* Wszystkie rzucone punkty, także serie za dużo. */}
       <div className="col-span-3 flex items-baseline justify-between gap-3 rounded-2xl bg-surface px-4 py-3 ring-1 ring-line">
         <dt className="text-sm text-muted">
-          Rzucone łącznie
+          {game.mode === "sniper" ? "Punkty łącznie" : "Rzucone łącznie"}
           <span className="block text-xs">{busts ? `w tym ${thrown - points} w seriach za dużo` : "wszyscy gracze"}</span>
         </dt>
         <dd className="font-mono text-2xl font-bold tabular-nums">{thrown}</dd>

@@ -11,7 +11,9 @@ import { Button, ButtonLink } from "@/components/ui/Button";
 import { checkout, currentPlayer, finishedAt, finishOrder, formatCheckout, gameDuration, formatDuration, gameStart, placeOf, remainingFor, standings } from "@/lib/game/engine";
 import { EliminationHeadline, Lives, RoundNote, RoundScore } from "@/components/game/EliminationParts";
 import { eliminationOf, isElimination, roundNote } from "@/lib/game/elimination";
-import { gameTitle, MODES } from "@/lib/game/modes";
+import { ELIMINATION, gameTitle } from "@/lib/game/modes";
+import { SniperHeadline } from "@/components/game/SniperParts";
+import { isSniper, sniperNote, sniperOf } from "@/lib/game/sniper";
 import { SinceFinish } from "@/components/game/SinceFinish";
 import { GameClock } from "@/components/game/GameClock";
 import { useNow } from "@/lib/useNow";
@@ -95,7 +97,8 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
   const colorOf = usePlayerColors();
   const iconOf = usePlayerIcons();
   const elim = isElimination(state) ? eliminationOf(state) : null;
-  const hint = player && !elim ? checkout(remainingFor(state, player.id)) : null;
+  const sniper = isSniper(state) ? sniperOf(state) : null;
+  const hint = player && !state.mode ? checkout(remainingFor(state, player.id)) : null;
   const now = useNow(finishOrder(state).length > 0);
   const earned = useGameAchievements(state);
   const records = useGameRecords(state);
@@ -123,7 +126,8 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
         </p>
         <GameClock start={gameStart(state)} className="mt-1 text-3xl leading-none" />
         {elim && player && <EliminationHeadline e={elim} id={player.id} />}
-        {!elim && (
+        {sniper && <SniperHeadline s={sniper} />}
+        {!state.mode && (
           <p className="text-7xl leading-tight font-bold tabular-nums">
             {player ? remainingFor(state, player.id) : "–"}
           </p>
@@ -134,7 +138,7 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
             {formatCheckout(hint)}
           </p>
         )}
-        {!elim && (
+        {!state.mode && (
           <p className="text-sm uppercase tracking-wider opacity-90">
             zostało · gra do {state.settings.target}
           </p>
@@ -142,6 +146,7 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
       </section>
 
       {elim && <RoundNote text={roundNote(state, elim)} />}
+      {sniper && <RoundNote text={sniperNote(state, sniper)} />}
 
       <ol aria-label="Wyniki" className="flex flex-col gap-1.5">
         {state.players.map((p) => {
@@ -165,9 +170,9 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
                 </span>
                 {place && !elim && <SinceFinish at={finishedAt(state, p.id)} now={now} />}
                 {place && elim && <span className="truncate text-xs text-muted">runda {elim.outRound.get(p.id)}</span>}
-                {!place && elim && MODES[elim.mode].lives > 1 && (
+                {!place && elim && ELIMINATION[elim.mode].lives > 1 && (
                   <span className="text-sm text-red">
-                    <Lives left={elim.lives.get(p.id) ?? 0} of={MODES[elim.mode].lives} />
+                    <Lives left={elim.lives.get(p.id) ?? 0} of={ELIMINATION[elim.mode].lives} />
                   </span>
                 )}
               </span>
@@ -178,7 +183,7 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
               ) : elim ? (
                 <RoundScore e={elim} id={p.id} />
               ) : (
-                <span className="font-mono text-xl font-bold tabular-nums">{remainingFor(state, p.id)}</span>
+                <span className="font-mono text-xl font-bold tabular-nums">{sniper ? sniper.scores.get(p.id) : remainingFor(state, p.id)}</span>
               )}
             </li>
           );

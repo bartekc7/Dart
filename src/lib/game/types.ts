@@ -14,7 +14,7 @@ export interface Player {
 }
 
 export interface GameSettings {
-  /** Liczba punktów do zdobycia „do równego”, np. 101. */
+  /** Liczba punktów do zdobycia „do równego”, np. 101. W Snajperze liczba serii, w grach na eliminację 0. */
   target: number;
 }
 
@@ -46,7 +46,7 @@ export interface GameState {
   /** Identyfikator gry (do historii). */
   id?: string;
   settings: GameSettings;
-  /** Gra na eliminację (Killer, Przetrwanie); brak = zwykła gra „do równego”. */
+  /** Rodzaj gry (Killer, Przetrwanie, Snajper); brak = zwykła gra „do równego”. */
   mode?: GameMode;
   /** Gracze w kolejności rzucania. */
   players: Player[];

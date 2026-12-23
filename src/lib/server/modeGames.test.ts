@@ -1,6 +1,7 @@
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { adminInactiveLeagues } from "./admin";
+import { sniperFields } from "../game/sniper";
 import { ensureSchema } from "./db";
 import {
   addMember,
@@ -72,6 +73,22 @@ describe.skipIf(!url)("gry na eliminację w bazie", () => {
     await expect(saveC(db, me, { ...survival("x", 1, 2, 3), mode: "inny" })).rejects.toThrow(/rodzaj gry/);
     await expect(saveC(db, me, { ...survival("x", 1, 2), players: ids.slice(0, 2) })).rejects.toThrow(/od 3 graczy/);
     await expect(saveC(db, me, survival("x", 10, 20, 30, 40, 50, 60))).rejects.toThrow(/Nieprawidłowe serie/);
+  });
+
+  it("Snajper: serwer sprawdza pola, a historia pokazuje punkty bez dogrywki", async () => {
+    const [f1, f2, f3, f4, f5, extra] = sniperFields("sn1").map(String);
+    const hit = (f: string, n: number) => ({ scored: n, darts: [0, 1, 2].map((i) => Number(i < n)), fields: [0, 1, 2].map((i) => (i < n ? f : "0")) });
+    const all = [f1, f2, f3, f4, f5].flatMap((f) => [hit(f, 1), hit(f, 0), hit(f, 1)]);
+    const game = (turns: object[], target = 5) => ({ id: "sn1", mode: "sniper", target, players: ids, turns });
+    await expect(saveC(db, me, game(all))).rejects.toThrow(/nie jest zakończona/); // remis Oli i Marka
+    await expect(saveC(db, me, game([hit("inne", 1)]))).rejects.toThrow(/Nieprawidłowe serie/);
+    await expect(saveC(db, me, game(all, 6))).rejects.toThrow(/Niepełne dane/);
+    await saveC(db, me, game([...all, hit(extra, 1), hit(extra, 3)]));
+    const [g] = await leagueGames(db, me.league.id);
+    expect(g).toMatchObject({ id: "sn1", mode: "sniper", target: 5 });
+    expect(g.results.map((r) => [r.name, r.place, r.thrown])).toEqual([["Marek", 1, 5], ["Ola", 2, 5], ["Kuba", 3, 0]]);
+    expect((await recentGamesOf(db, ids[1]))[0]).toMatchObject({ mode: "sniper", target: 5, place: 3 });
+    await deleteGame(db, me, "sn1");
   });
 
   it("sama gra na eliminację liczy się jako aktywność ligi", async () => {

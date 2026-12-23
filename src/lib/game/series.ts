@@ -1,5 +1,6 @@
 import { eliminationOf, isElimination } from "./elimination";
 import { fieldLabel } from "./engine";
+import { isSniper, sniperOf } from "./sniper";
 import type { GameState, PlayerId, Turn } from "./types";
 
 /** Jedna wpisana seria do pokazania w podglądzie gry. */
@@ -14,7 +15,7 @@ export interface SeriesEntry {
   left: number;
   /** Miejsce, gdy ta seria zakończyła grę gracza; inaczej null. */
   place: number | null;
-  /** Gra na eliminację: „runda 2” albo „dogrywka” zamiast „zostało X”. */
+  /** Gry spoza rankingu: „runda 2”, „pole 20” albo „dogrywka” zamiast „zostało X”. */
   part?: string;
 }
 
@@ -24,7 +25,11 @@ export function seriesLog(state: GameState): SeriesEntry[] {
   const count = new Map<PlayerId, number>();
   let finished = 0;
   const out: SeriesEntry[] = [];
-  const parts = isElimination(state) ? eliminationOf(state).turnRounds : null;
+  const parts = isElimination(state)
+    ? eliminationOf(state).turnRounds.map((t) => (t.playoff ? "dogrywka" : `runda ${t.round}`))
+    : isSniper(state)
+      ? sniperOf(state).turnRounds.map((t) => (t.playoff ? "dogrywka" : t.field === 25 ? "środek" : `pole ${t.field}`))
+      : null;
   state.turns.forEach((turn, index) => {
     const id = turn.playerId;
     const nr = (count.get(id) ?? 0) + 1;
@@ -34,7 +39,7 @@ export function seriesLog(state: GameState): SeriesEntry[] {
     const left = state.settings.target - total;
     const place = !parts && !turn.bust && left === 0 ? ++finished : null;
     const part = parts?.[index];
-    out.push({ index, turn, playerId: id, nr, left, place, ...(part ? { part: part.playoff ? "dogrywka" : `runda ${part.round}` } : {}) });
+    out.push({ index, turn, playerId: id, nr, left, place, ...(part ? { part } : {}) });
   });
   return out.reverse();
 }

@@ -1,5 +1,6 @@
 import { eliminationOf, isElimination } from "./elimination";
 import type { GameMode } from "./modes";
+import { isSniper, isSniperSeries, sniperOf, sniperPoints } from "./sniper";
 import type { GameState, Placement, Player, PlayerId, Turn } from "./types";
 
 export const MAX_SCORE_PER_TURN = 180;
@@ -37,10 +38,11 @@ export function createGame(players: Player[], target: number = DEFAULT_TARGET): 
   return { id: newId(), settings: { target }, players, turns: [] };
 }
 
-/** Gra na eliminację (Killer, Przetrwanie): bez celu punktowego. */
-export function createModeGame(players: Player[], mode: GameMode): GameState {
+/** Gra spoza rankingu (Killer, Przetrwanie, Snajper): bez celu punktowego, w Snajperze z liczbą serii. */
+export function createModeGame(players: Player[], mode: GameMode, series = 0): GameState {
   if (!enoughPlayers(players.length)) throw new Error(`Ta gra jest od ${MIN_PLAYERS} graczy.`);
-  return { id: newId(), mode, settings: { target: 0 }, players, turns: [] };
+  if (mode === "sniper" && !isSniperSeries(series)) throw new Error("Wybierz liczbę serii.");
+  return { id: newId(), mode, settings: { target: mode === "sniper" ? series : 0 }, players, turns: [] };
 }
 
 /** Punkty zdobyte przez gracza (serie z przekroczeniem się nie liczą). */
@@ -55,9 +57,9 @@ export function remainingFor(state: GameState, playerId: PlayerId): number {
   return state.settings.target - scoreOf(state, playerId);
 }
 
-/** Gracze, którzy trafili równo w cel, w kolejności kończenia (w grze na eliminację nikt). */
+/** Gracze, którzy trafili równo w cel, w kolejności kończenia (poza zwykłą grą nikt). */
 export function finishOrder(state: GameState): PlayerId[] {
-  if (isElimination(state)) return [];
+  if (state.mode) return [];
   const order: PlayerId[] = [];
   const scored = new Map<PlayerId, number>();
   for (const t of state.turns) {
@@ -72,6 +74,7 @@ export function finishOrder(state: GameState): PlayerId[] {
 /** Miejsce gracza (1, 2, …) albo null, jeśli jeszcze gra. */
 export function placeOf(state: GameState, playerId: PlayerId): number | null {
   if (isElimination(state)) return eliminationOf(state).places.get(playerId) ?? null;
+  if (isSniper(state)) return sniperOf(state).places.get(playerId) ?? null;
   const i = finishOrder(state).indexOf(playerId);
   return i === -1 ? null : i + 1;
 }
@@ -84,6 +87,7 @@ export function activePlayers(state: GameState): Player[] {
 
 export function isGameOver(state: GameState): boolean {
   if (isElimination(state)) return eliminationOf(state).current === null;
+  if (isSniper(state)) return sniperOf(state).current === null;
   if (state.endedEarly) return true;
   const active = activePlayers(state).length;
   return state.players.length === 1 ? active === 0 : active <= 1;
@@ -91,8 +95,8 @@ export function isGameOver(state: GameState): boolean {
 
 /** Gracz, który rzuca teraz (null po zakończeniu gry). */
 export function currentPlayer(state: GameState): Player | null {
-  if (isElimination(state)) {
-    const { current } = eliminationOf(state);
+  if (isElimination(state) || isSniper(state)) {
+    const { current } = isSniper(state) ? sniperOf(state) : eliminationOf(state);
     return state.players.find((p) => p.id === current) ?? null;
   }
   if (isGameOver(state)) return null;
@@ -161,16 +165,22 @@ export function applyTurn(
   if (!player) throw new Error("Gra jest już zakończona.");
   if (!isValidTurnScore(score))
     throw new Error(`Wynik serii musi być liczbą od 0 do ${MAX_SCORE_PER_TURN}.`);
-  if (darts !== undefined && (!isValidDarts(darts) || darts.reduce((a, b) => a + b, 0) !== score))
+  if (isSniper(state)) {
+    // Punkty to trafienia w wylosowane pole, więc zawsze liczymy je z pól trzech rzutek.
+    const { field } = sniperOf(state);
+    const points = fields?.map((f) => sniperPoints(field, f)) ?? [];
+    if (points.length !== DARTS_PER_TURN || points.some((p, i) => p === null || p !== darts?.[i]) || points.reduce<number>((a, b) => a + b!, 0) !== score)
+      throw new Error("Nieprawidłowe rzutki w serii.");
+  } else if (darts !== undefined && (!isValidDarts(darts) || darts.reduce((a, b) => a + b, 0) !== score))
     throw new Error("Nieprawidłowe rzutki w serii.");
 
   const turn: Turn = {
     playerId: player.id,
     scored: score,
-    bust: !isElimination(state) && score > remainingFor(state, player.id),
+    bust: !state.mode && score > remainingFor(state, player.id),
     ...(darts ? { darts: [...darts] } : {}),
     // Pola zapisujemy tylko, gdy zgadzają się z punktami rzutek (inaczej je pomijamy).
-    ...(darts && fields && fields.length === darts.length && fields.every((f, i) => fieldValue(f) === darts[i])
+    ...(darts && fields && fields.length === darts.length && (isSniper(state) || fields.every((f, i) => fieldValue(f) === darts[i]))
       ? { fields: [...fields] }
       : {}),
   };
@@ -250,6 +260,18 @@ export function standings(state: GameState): Placement[] {
       }))
       .sort((a, b) => a.place - b.place);
   }
+  if (isSniper(state)) {
+    const { places } = sniperOf(state);
+    return state.players
+      .map((player) => ({
+        player,
+        place: places.get(player.id) ?? 1,
+        rounds: state.turns.filter((t) => t.playerId === player.id).length,
+        remaining: 0,
+        finished: false,
+      }))
+      .sort((a, b) => a.place - b.place);
+  }
   const order = finishOrder(state);
   const rounds = (id: PlayerId) => state.turns.filter((t) => t.playerId === id).length;
   const byId = new Map(state.players.map((p) => [p.id, p]));
@@ -273,7 +295,7 @@ export function standings(state: GameState): Placement[] {
 export function rematch(state: GameState): GameState {
   const [first, ...rest] = state.players;
   const players = first ? [...rest, first] : [];
-  return isElimination(state) ? createModeGame(players, state.mode) : createGame(players, state.settings.target);
+  return state.mode ? createModeGame(players, state.mode, state.settings.target) : createGame(players, state.settings.target);
 }
 
 /** Czy zapisany stan pasuje do obecnego formatu (stare zapisy pomijamy). */
@@ -440,7 +462,7 @@ export function gameDuration(state: GameState): number | null {
 
 /** Kiedy gracz trafił równo (ms) albo null, gdy jeszcze gra lub brak czasu. */
 export function finishedAt(state: GameState, playerId: PlayerId): number | null {
-  if (isElimination(state)) return null;
+  if (state.mode) return null;
   let total = 0;
   for (const t of state.turns) {
     if (t.playerId !== playerId || t.bust) continue;
