@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-23-7",
+    date: "23 grudnia",
+    items: [
+      {
+        icon: "📖",
+        title: "Zasady gry w podglądzie",
+        text: "Oglądasz trwającą grę na swoim telefonie? Dotknij „i” w rogu kolorowej belki, a zobaczysz zasady właśnie tej rozgrywki.",
+      },
+    ],
+  },
+  {
     id: "2026-12-23-6",
     date: "23 grudnia",
     items: [
