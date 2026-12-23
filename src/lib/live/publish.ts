@@ -12,6 +12,7 @@ import type { GameState } from "@/lib/game/types";
 function liveBody(game: GameState) {
   return {
     target: game.settings.target,
+    mode: game.mode,
     players: game.players.map((p) => p.id),
     turns: game.turns,
     ended: game.endedEarly === true,

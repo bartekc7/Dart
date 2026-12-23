@@ -51,7 +51,7 @@ export function HomeActions() {
       {confirmCancel ? (
         <div className="flex flex-col gap-2 rounded-2xl bg-surface-2 p-3 ring-1 ring-line">
           <p className="text-sm">
-            Anulować trwającą grę? Wszystkie serie przepadną, a gra nie trafi do rankingu.
+            Anulować trwającą grę? Wszystkie serie przepadną{game.mode ? "" : ", a gra nie trafi do rankingu"}.
           </p>
           <div className="grid grid-cols-2 gap-2">
             <Button variant="secondary" onClick={() => setConfirmCancel(false)}>

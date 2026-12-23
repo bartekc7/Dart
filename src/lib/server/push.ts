@@ -1,3 +1,5 @@
+import { gameTitle } from "../game/modes";
+import type { GameState } from "../game/types";
 import { generateVAPIDKeys, sendNotification } from "web-push";
 import type { Db } from "./db";
 import { recordError } from "./errors";
@@ -136,14 +138,14 @@ export async function notifyGameInvite(db: Db, gameId: string, memberIds: string
     [gameId],
   );
   if (!rows[0]) return;
-  const { players, settings } = rows[0].state as { players: { name: string }[]; settings: { target: number } };
+  const { players, settings, mode } = rows[0].state as GameState;
   const { rows: devices } = await db.query("select token_hash from devices where member_id = any($1)", [memberIds]);
   await sendTo(
     db,
     devices.map((d) => d.token_hash),
     {
       title: `🎯 ${rows[0].by_name ?? "Liga"} zaprasza Cię do gry`,
-      body: `Gra do ${settings.target}: ${players.map((p) => p.name).join(", ")}`,
+      body: `${gameTitle(mode, settings.target)}: ${players.map((p) => p.name).join(", ")}`,
       url: `/na-zywo/${encodeURIComponent(gameId)}`,
       tag: `gra-${gameId}`,
       ttlSeconds: 30 * 60,

@@ -9,6 +9,9 @@ import { accentBackground, activeRowStyle } from "@/lib/colors";
 import { LoadError, Loading } from "@/components/league/StatusScreens";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { checkout, currentPlayer, finishedAt, finishOrder, formatCheckout, gameDuration, formatDuration, gameStart, placeOf, remainingFor, standings } from "@/lib/game/engine";
+import { EliminationHeadline, Lives, RoundNote, RoundScore } from "@/components/game/EliminationParts";
+import { eliminationOf, isElimination, roundNote } from "@/lib/game/elimination";
+import { gameTitle, MODES } from "@/lib/game/modes";
 import { SinceFinish } from "@/components/game/SinceFinish";
 import { GameClock } from "@/components/game/GameClock";
 import { useNow } from "@/lib/useNow";
@@ -91,7 +94,8 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
   const mine = player?.id === myId;
   const colorOf = usePlayerColors();
   const iconOf = usePlayerIcons();
-  const hint = player ? checkout(remainingFor(state, player.id)) : null;
+  const elim = isElimination(state) ? eliminationOf(state) : null;
+  const hint = player && !elim ? checkout(remainingFor(state, player.id)) : null;
   const now = useNow(finishOrder(state).length > 0);
   const earned = useGameAchievements(state);
   const records = useGameRecords(state);
@@ -118,19 +122,26 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
           )}
         </p>
         <GameClock start={gameStart(state)} className="mt-1 text-3xl leading-none" />
-        <p className="text-7xl leading-tight font-bold tabular-nums">
-          {player ? remainingFor(state, player.id) : "–"}
-        </p>
+        {elim && player && <EliminationHeadline e={elim} id={player.id} />}
+        {!elim && (
+          <p className="text-7xl leading-tight font-bold tabular-nums">
+            {player ? remainingFor(state, player.id) : "–"}
+          </p>
+        )}
         {hint && (
           <p className="mx-auto mb-1 w-fit rounded-full bg-white/20 px-3 py-0.5 font-mono text-lg leading-snug font-bold">
             <span className="font-sans text-sm font-semibold opacity-90">🎯 kończ: </span>
             {formatCheckout(hint)}
           </p>
         )}
-        <p className="text-sm uppercase tracking-wider opacity-90">
-          zostało · gra do {state.settings.target}
-        </p>
+        {!elim && (
+          <p className="text-sm uppercase tracking-wider opacity-90">
+            zostało · gra do {state.settings.target}
+          </p>
+        )}
       </section>
+
+      {elim && <RoundNote text={roundNote(state, elim)} />}
 
       <ol aria-label="Wyniki" className="flex flex-col gap-1.5">
         {state.players.map((p) => {
@@ -152,12 +163,20 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
                   {p.id === myId && <span className="font-normal text-muted"> (Ty)</span>}
                   <span className="ml-1.5 align-middle"><AchCount n={earned?.[p.id]?.length} /></span>
                 </span>
-                {place && <SinceFinish at={finishedAt(state, p.id)} now={now} />}
+                {place && !elim && <SinceFinish at={finishedAt(state, p.id)} now={now} />}
+                {place && elim && <span className="truncate text-xs text-muted">runda {elim.outRound.get(p.id)}</span>}
+                {!place && elim && MODES[elim.mode].lives > 1 && (
+                  <span className="text-sm text-red">
+                    <Lives left={elim.lives.get(p.id) ?? 0} of={MODES[elim.mode].lives} />
+                  </span>
+                )}
               </span>
               {place ? (
                 <span className="text-lg font-bold" aria-label={`${place}. miejsce`}>
                   {MEDALS[place - 1] ?? `${place}.`}
                 </span>
+              ) : elim ? (
+                <RoundScore e={elim} id={p.id} />
               ) : (
                 <span className="font-mono text-xl font-bold tabular-nums">{remainingFor(state, p.id)}</span>
               )}
@@ -214,14 +233,14 @@ function Collecting({ game, myId }: { game: LiveGame; myId: string }) {
       <Snowfall />
       {mine === "waiting" ? (
         <GameInviteCard
-          invite={{ by: host, target: state.settings.target, players: state.players.map((p) => p.name) }}
+          invite={{ by: host, target: state.settings.target, mode: state.mode, players: state.players.map((p) => p.name) }}
           busy={busy}
           error={error}
           onAnswer={onAnswer}
         />
       ) : (
         <section className="rounded-3xl bg-surface-2 px-4 py-4 text-center ring-1 ring-line">
-          <p className="text-sm uppercase tracking-wider text-muted">Gra do {state.settings.target}</p>
+          <p className="text-sm uppercase tracking-wider text-muted">{gameTitle(state.mode, state.settings.target)}</p>
           <p className="mt-1 text-xl font-bold">
             {mine === "no" ? "Nie grasz w tej grze" : "Czekamy na pozostałych graczy"}
           </p>
@@ -255,7 +274,7 @@ function CancelUnstarted({ id }: { id: string }) {
   return (
     <div className="flex flex-col gap-3 rounded-2xl bg-surface-2 p-4 ring-1 ring-line">
       <p className="text-lg font-semibold">Anulować grę?</p>
-      <p className="text-muted">Nikt jeszcze nie rzucał. Gra zniknie u wszystkich i nie trafi do rankingu.</p>
+      <p className="text-muted">Nikt jeszcze nie rzucał. Gra zniknie u wszystkich.</p>
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
@@ -298,7 +317,7 @@ function Finished({ game, myId }: { game: LiveGame; myId: string }) {
           {winner?.id === myId ? "Wygrywasz!" : `${winner?.name} wygrywa!`}
         </h2>
         <p className="mt-1 text-muted">
-          Gra do {game.state.settings.target}
+          {gameTitle(game.state.mode, game.state.settings.target)}
           {gameDuration(game.state) !== null && ` · ⏱ ${formatDuration(gameDuration(game.state)!)}`} · klasyfikacja końcowa
         </p>
       </section>

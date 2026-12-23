@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { FormError } from "@/components/ui/Field";
 import { api } from "@/lib/api";
 import { formatDuration } from "@/lib/game/engine";
+import { MODES } from "@/lib/game/modes";
 import type { GameRecord } from "@/lib/game/history";
 import { useLeague, usePlayerColors, usePlayerIcons } from "./LeagueProvider";
 import { Loading } from "./StatusScreens";
@@ -77,7 +78,7 @@ export function GameHistory() {
             <div className="mb-1.5 flex items-baseline justify-between text-sm text-muted">
               <span>{when(g.finishedAt)}</span>
               <span>
-                do {g.target}
+                {g.mode ? MODES[g.mode].name : `do ${g.target}`}
                 {g.durationMs != null && ` · ⏱ ${formatDuration(g.durationMs)}`}
                 {g.results.length === 1 && " · w pojedynkę"}
               </span>
@@ -101,7 +102,7 @@ export function GameHistory() {
             {organizer &&
               (confirm === g.id ? (
                 <div className="mt-3 flex flex-col gap-2 rounded-xl bg-surface-2 p-3">
-                  <p className="text-sm">Usunąć tę grę? Zniknie z historii i rankingu. Tego nie da się cofnąć.</p>
+                  <p className="text-sm">Usunąć tę grę? Zniknie z historii{g.mode ? "" : " i rankingu"}. Tego nie da się cofnąć.</p>
                   <div className="grid grid-cols-2 gap-2">
                     <Button variant="secondary" onClick={() => setConfirm(null)} disabled={busy}>
                       Anuluj

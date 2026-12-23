@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { enoughPlayers, formatDuration, gameDuration, rematch, standings, undoLastTurn } from "@/lib/game/engine";
 import { orderPlayers } from "@/lib/game/order";
 import { pendingGames, type SaveState } from "@/lib/game/pending";
+import { gameTitle } from "@/lib/game/modes";
 import type { GameState } from "@/lib/game/types";
 import { FinalStandings, GameStats } from "./FinalStandings";
 import { GameAchievements } from "@/components/achievements/GameAchievements";
@@ -72,10 +73,10 @@ export function ResultsView({
       <section className="flex flex-col items-center pt-2 text-center">
         <h1 className="text-3xl font-bold">🏆 {winner.player.name} wygrywa!</h1>
         <p className="mt-1 text-muted">
-          Gra do {game.settings.target}
+          {gameTitle(game.mode, game.settings.target)}
           {duration !== null && <> · ⏱ czas gry {formatDuration(duration)}</>}
         </p>
-        <SaveStatus save={save} onRetry={() => void pendingGames.retry(id)} solo={game.players.length === 1} />
+        <SaveStatus save={save} onRetry={() => void pendingGames.retry(id)} solo={game.players.length === 1} ranked={!game.mode} />
       </section>
 
       <FinalStandings game={game} />
@@ -102,7 +103,7 @@ export function ResultsView({
   );
 }
 
-function SaveStatus({ save, onRetry, solo }: { save: SaveState; onRetry: () => void; solo: boolean }) {
+function SaveStatus({ save, onRetry, solo, ranked }: { save: SaveState; onRetry: () => void; solo: boolean; ranked: boolean }) {
   if (save.status === "saving") {
     return <p className="mt-2 text-sm text-muted">Zapisuję wynik w lidze…</p>;
   }
@@ -111,7 +112,7 @@ function SaveStatus({ save, onRetry, solo }: { save: SaveState; onRetry: () => v
     return <p className="mt-2 text-sm text-muted">Gra w pojedynkę – nie liczy się do rankingu</p>;
   }
   if (save.status === "saved") {
-    return <p className="mt-2 text-sm font-medium text-green">✓ Zapisano w rankingu ligi</p>;
+    return <p className="mt-2 text-sm font-medium text-green">✓ Zapisano {ranked ? "w rankingu ligi" : "w historii gier"}</p>;
   }
   if (save.status === "waiting") {
     return <p className="mt-2 text-sm font-medium text-muted">Brak połączenia – wynik zapisze się sam</p>;

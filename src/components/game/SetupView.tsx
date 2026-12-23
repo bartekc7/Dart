@@ -7,11 +7,19 @@ import { Button, ButtonLink } from "@/components/ui/Button";
 import { DuelIcon } from "@/components/ui/DuelIcon";
 import { PlayerDot } from "@/components/ui/PlayerDot";
 import { useOrderMode, useOrderRows, usePlayerColors, usePlayerIcons } from "@/components/league/LeagueProvider";
-import { createGame, DEFAULT_TARGET, enoughPlayers, MIN_PLAYERS } from "@/lib/game/engine";
+import { createGame, createModeGame, DEFAULT_TARGET, enoughPlayers, MIN_PLAYERS } from "@/lib/game/engine";
+import { MODES, type GameMode } from "@/lib/game/modes";
 import { orderPlayers, type OrderMode } from "@/lib/game/order";
 import { useLastPlayerIds } from "@/lib/game/storage";
 import type { GameState } from "@/lib/game/types";
 import type { Member } from "@/lib/server/league";
+
+/** Rodzaje gry do wyboru; „classic” = zwykła gra do równego. */
+const KINDS: { id: GameMode | "classic"; name: string }[] = [
+  { id: "classic", name: "Zwykła" },
+  { id: "killer", name: MODES.killer.name },
+  { id: "survival", name: MODES.survival.name },
+];
 
 const TARGETS = [101, 201, 301, 501];
 
@@ -58,6 +66,7 @@ export function SetupView({
   const others = members.filter((m) => !ids.includes(m.id));
   const [adding, setAdding] = useState(false);
 
+  const [kind, setKind] = useState<GameMode | "classic">("classic");
   const [target, setTarget] = useState(DEFAULT_TARGET);
   const [customOpen, setCustomOpen] = useState(false);
 
@@ -77,14 +86,32 @@ export function SetupView({
     if (!enoughPlayers(players.length)) return;
     setLastIds(ids);
     // Gra rusza dopiero, gdy wybrani gracze potwierdzą udział na swoich telefonach.
-    onStart({ ...createGame(players.map((m) => ({ id: m.id, name: m.name })), target), waiting: true });
+    const list = players.map((m) => ({ id: m.id, name: m.name }));
+    onStart({ ...(kind === "classic" ? createGame(list, target) : createModeGame(list, kind)), waiting: true });
   }
 
-  const validTarget = Number.isInteger(target) && target > 0 && target <= 9999;
+  const validTarget = kind !== "classic" || (Number.isInteger(target) && target > 0 && target <= 9999);
 
   return (
     <main className="flex flex-1 flex-col gap-6">
       <AppHeader title="Nowa gra" backHref="/" />
+
+      <section aria-label="Rodzaj gry">
+        <div className="grid grid-cols-3 gap-2">
+          {KINDS.map((k) => (
+            <button
+              key={k.id}
+              type="button"
+              onClick={() => setKind(k.id)}
+              aria-pressed={kind === k.id}
+              className="min-h-12 rounded-2xl bg-surface-2 px-1 font-bold ring-1 max-[380px]:text-sm ring-line aria-pressed:bg-cream aria-pressed:text-board"
+            >
+              {k.name}
+            </button>
+          ))}
+        </div>
+        {kind !== "classic" && <p className="mt-2 text-sm text-muted">{MODES[kind].rules} Nie liczy się do rankingu.</p>}
+      </section>
 
       <section>
         <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-muted">
@@ -192,7 +219,7 @@ export function SetupView({
         )}
       </section>
 
-      <section>
+      {kind === "classic" && <section>
         <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-muted">
           Gramy do
         </h2>
@@ -233,11 +260,11 @@ export function SetupView({
             Inna liczba…
           </button>
         )}
-      </section>
+      </section>}
 
       <div className="sticky bottom-0 mt-auto bg-board pt-2 pb-[env(safe-area-inset-bottom)]">
         <Button onClick={start} disabled={missing > 0 || !validTarget}>
-          {missing > 0 ? `Wybierz jeszcze ${missingLabel(missing)}` : `Start – do ${validTarget ? target : "…"}`}
+          {missing > 0 ? `Wybierz jeszcze ${missingLabel(missing)}` : kind === "classic" ? `Start – do ${validTarget ? target : "…"}` : `Start – ${MODES[kind].name}`}
         </Button>
       </div>
     </main>

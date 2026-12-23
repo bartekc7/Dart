@@ -120,12 +120,12 @@ function SeriesRow({
   me: boolean;
   fresh: boolean;
 }) {
-  const { turn, left, place } = entry;
+  const { turn, left, place, part } = entry;
   const darts = seriesDarts(turn);
   const label = who ? `${who}: ` : `Seria ${entry.nr}: `;
   return (
     <li
-      aria-label={`${label}${darts ? darts.join(", ") + ", " : ""}${turn.scored} pkt${turn.bust ? ", za dużo" : `, zostało ${left}`}`}
+      aria-label={`${label}${darts ? darts.join(", ") + ", " : ""}${turn.scored} pkt${turn.bust ? ", za dużo" : `, ${part ?? `zostało ${left}`}`}`}
       className={`flex min-h-12 items-center gap-2.5 rounded-xl px-3 py-1.5 ring-1 transition-colors duration-700 ${
         fresh ? "bg-green/15 ring-2 ring-green" : "bg-surface ring-line"
       } ${me ? "shadow-[inset_3px_0_0_var(--c-cream)]" : ""}`}
@@ -147,10 +147,10 @@ function SeriesRow({
       </span>
       <span className="shrink-0 text-right leading-tight">
         <b className={`block font-mono text-lg tabular-nums ${turn.bust ? "text-red line-through" : ""}`}>
-          {turn.bust || turn.scored === 0 ? turn.scored : `−${turn.scored}`}
+          {turn.bust || part || turn.scored === 0 ? turn.scored : `−${turn.scored}`}
         </b>
         <small className={`text-xs ${turn.bust ? "text-red" : "text-muted"}`}>
-          {turn.bust ? "za dużo – nie liczy się" : place ? `🎯 kończy – ${place}. miejsce` : `zostało ${left}`}
+          {turn.bust ? "za dużo – nie liczy się" : place ? `🎯 kończy – ${place}. miejsce` : (part ?? `zostało ${left}`)}
           {fresh && <span className="ml-1 rounded bg-green px-1.5 text-[11px] font-bold text-white">nowa</span>}
           {me && <span className="ml-1 rounded bg-green px-1.5 text-[11px] font-bold text-white">Ty</span>}
         </small>

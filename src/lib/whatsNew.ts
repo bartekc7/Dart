@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-23-4",
+    date: "23 grudnia",
+    items: [
+      {
+        icon: "⚔️",
+        title: "Nowe gry: Killer i Przetrwanie",
+        text: "Wybierzesz je na górze ekranu „Nowa gra”. W Killerze każdy ma 3 życia, a po każdej rundzie słabsza połowa traci jedno. W Przetrwaniu co rundę odpada najsłabszy, więc 4 osoby kończą po 3 rundach. Przy remisie jest dogrywka. Te gry nie liczą się do rankingu, a wyniki są w historii.",
+      },
+    ],
+  },
+  {
     id: "2026-12-23-3",
     date: "23 grudnia",
     items: [

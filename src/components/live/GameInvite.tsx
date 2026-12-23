@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { FormError } from "@/components/ui/Field";
 import { api, type ApiError } from "@/lib/api";
+import { gameTitle } from "@/lib/game/modes";
 import type { GameInvite } from "@/lib/server/league";
 
 /** Odpowiedź na zaproszenie do gry ligowej (gram / nie gram). */
@@ -19,7 +20,7 @@ export function GameInviteCard({
   error,
   onAnswer,
 }: {
-  invite: Pick<GameInvite, "by" | "target" | "players">;
+  invite: Pick<GameInvite, "by" | "target" | "mode" | "players">;
   busy?: boolean;
   error?: string | null;
   onAnswer: (yes: boolean) => void;
@@ -33,7 +34,7 @@ export function GameInviteCard({
         <p className="mt-1 text-2xl">
           <strong>{invite.by}</strong> zaprasza Cię do gry
         </p>
-        <p className="mt-1 opacity-90">Gra do {invite.target}</p>
+        <p className="mt-1 opacity-90">{gameTitle(invite.mode, invite.target)}</p>
         <p className="mt-1 text-sm opacity-80">{invite.players.join(", ")}</p>
       </div>
       <FormError message={error ?? null} />

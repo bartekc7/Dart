@@ -46,6 +46,7 @@ pokazuje klasyfikację, a start ranking i „Twoje ostatnie gry”.
 - **Powiadomienia o zaproszeniu** (Opcje › Powiadomienia): Web Push dla gry ligowej i 1 na 1, także na zablokowany telefon.
   Klucze serwera powstają same i są w bazie (`push_keys`). Na iPhonie Dart musi być na ekranie początkowym (iOS 16.4+).
 - **1 na 1** (`/1na1`): pojedynki poza ligą, każdy wpisuje rzuty na swoim telefonie. Osobne statystyki, bez wpływu na ranking.
+- **Killer i Przetrwanie** (wybór na ekranie „Nowa gra”): gry na eliminację dla 3 i więcej osób. Osobne tabele (`mode_games`), widoczne w historii, bez wpływu na ranking i statystyki.
 - **Trening solo** (`/trening`): swobodny, Celowanie, Dookoła tarczy, Kończenie. Wyniki widzi tylko gracz.
 - **Sezony, statystyki i historia** (`/sezony`, `/statystyki`, `/historia`), karta gracza z formą i osiągnięciami (`/gracz/[id]`).
 - **Panel admina** (`/admin`): rejestr zdarzeń, błędy i nieaktywne ligi. Wymaga zmiennej `ADMIN_KEY` (co najmniej 12 znaków), wejście przez `/admin?zaloguj`.
