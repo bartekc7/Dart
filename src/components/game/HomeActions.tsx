@@ -1,16 +1,16 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useLeague } from "@/components/league/LeagueProvider";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { isGameOver } from "@/lib/game/engine";
 import { removeLive } from "@/lib/live/publish";
 import { useStoredGame, useStoredTraining } from "@/lib/game/storage";
-import { DuelButton } from "@/components/duel/DuelHome";
 import { useTrainingSync } from "@/components/training/useTrainingSync";
 
-export function HomeActions() {
+/** `month`: kafelek gracza miesiąca (brak, dopóki w lidze nie było gier). */
+export function HomeActions({ month }: { month?: ReactNode }) {
   const [game, setGame] = useStoredGame();
   const { state } = useLeague();
   const router = useRouter();
@@ -40,7 +40,10 @@ export function HomeActions() {
         >
           Nowa gra
         </Button>
-        <TrainingButton />
+        <div className={month ? "grid grid-cols-2 gap-2" : ""}>
+          <TrainingButton />
+          {month}
+        </div>
       </>
     );
   }
@@ -73,24 +76,20 @@ export function HomeActions() {
           Anuluj grę
         </Button>
       )}
+      {month}
     </>
   );
 }
 
-/**
- * Wejście do treningów solo i gier 1 na 1: mniejsze i obrysowane, żeby nie
- * konkurowały z grą ligową.
- */
+/** Wejście do treningów solo: mniejsze i obrysowane, żeby nie konkurowało z „Nowa gra”. */
 function TrainingButton() {
   const [training] = useStoredTraining();
   // Trening rozpoczęty na innym urządzeniu gracza też pokazuje „Wznów trening”.
   useTrainingSync(false);
   return (
-    <div className="grid grid-cols-2 gap-2">
-      <ButtonLink href="/trening" variant="secondary" className="min-h-12 px-2 text-base">
-        🎯 {training ? "Wznów trening" : "Trening solo"}
-      </ButtonLink>
-      <DuelButton className="px-2" />
-    </div>
+    <ButtonLink href="/trening" variant="secondary" className="min-h-12 px-2! text-base">
+      <span aria-hidden>🎯</span>
+      <span className="leading-tight">{training ? "Wznów trening" : "Trening solo"}</span>
+    </ButtonLink>
   );
 }

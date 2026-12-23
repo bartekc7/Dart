@@ -15,7 +15,6 @@ import {
   type MonthCard,
   type MonthRow,
   type MonthSummary,
-  type Pick,
 } from "@/lib/game/monthly";
 import { useInactiveIds, useLeague, useMemberName, usePlayerColors, usePlayerIcons } from "./LeagueProvider";
 import { Loading } from "./StatusScreens";
@@ -59,67 +58,37 @@ function Change({ value }: { value: number }) {
   );
 }
 
-/** Jeden wiersz karty: „🏆 ● Ola +18%”. */
-function PickLine({ icon, picks, myId }: { icon: string; picks: Pick[]; myId?: string }) {
-  if (!picks.length) return null;
-  return (
-    <span className="flex items-center gap-2">
-      <span className="w-6 text-center text-lg leading-none">{icon}</span>
-      <span className="min-w-0 flex-1 font-semibold">
-        <Names ids={picks.map((p) => p.memberId)} myId={myId} />
-      </span>
-      <Change value={picks[0].change} />
-    </span>
-  );
-}
-
 /**
- * Karta na ekranie głównym: przez pierwszy tydzień miesiąca wyróżnieni z poprzedniego,
- * potem kto na razie prowadzi w bieżącym. `version` zmienia się po każdej nowej grze.
+ * Kafelek na ekranie głównym (obok treningu): przez pierwszy tydzień miesiąca zwycięzca
+ * poprzedniego, potem kto na razie prowadzi w bieżącym. Reszta jest po dotknięciu.
+ * `version` zmienia się po każdej nowej grze.
  */
-export function MonthHomeCard({ myId, version }: { myId?: string; version: string }) {
+export function MonthHomeTile({ myId, version }: { myId?: string; version: string }) {
   const [card, setCard] = useState<MonthCard | null>(null);
+  const name = useMemberName();
   useEffect(() => {
     let alive = true;
     api<{ card: MonthCard }>("/api/league/months?karta")
       .then((r) => alive && setCard(r.card))
-      .catch(() => {}); // karta jest dodatkiem – bez sieci po prostu jej nie ma
+      .catch(() => {}); // bez sieci zostaje samo wejście do ekranu miesiąca
     return () => {
       alive = false;
     };
   }, [version]);
-  if (!card) return null;
 
-  const of = monthGenitive(card.key);
-  if (card.kind === "done") {
-    return (
-      <Link href="/miesiac" className="flex flex-col gap-1.5 rounded-2xl bg-cream/15 px-4 py-3 ring-1 ring-cream/50 active:opacity-70">
-        <span className="flex items-baseline justify-between text-xs font-semibold uppercase tracking-wider text-muted">
-          <span>Podsumowanie {of}</span>
-          <span className="text-base normal-case tracking-normal">›</span>
-        </span>
-        <PickLine icon={BEST} picks={card.best} myId={myId} />
-        <PickLine icon={WORST} picks={card.worst} myId={myId} />
-      </Link>
-    );
-  }
+  const best = card && card.kind !== "empty" ? card.best.map((p) => (p.memberId === myId ? "Ty" : name(p.memberId))).join(" i ") : "";
+  const done = card?.kind === "done";
+  const text = !card ? "Zobacz" : done ? best || "Podsumowanie" : best ? `na razie ${best}` : `zostało ${days(card.daysLeft)}`;
   return (
-    <Link href="/miesiac" className="flex flex-col gap-1.5 rounded-2xl bg-surface px-4 py-3 ring-1 ring-line active:opacity-70">
-      <span className="flex items-baseline justify-between text-xs font-semibold uppercase tracking-wider text-muted">
-        <span>Gracz {of} {card.kind === "race" ? "· na razie" : ""}</span>
-        <span className="normal-case tracking-normal">zostało {days(card.daysLeft)} ›</span>
+    <Link
+      href="/miesiac"
+      className={`flex min-h-12 min-w-0 flex-col justify-center rounded-2xl px-3 py-1.5 leading-tight ring-1 active:opacity-70 ${done ? "bg-cream/15 ring-cream/50" : "bg-surface-2 ring-line"}`}
+    >
+      <span className="truncate text-xs text-muted">Gracz {card ? monthGenitive(card.key) : "miesiąca"}</span>
+      <span className="flex min-w-0 items-center gap-1.5 text-sm font-semibold">
+        <span aria-hidden>{BEST}</span>
+        <span className="truncate">{text}</span>
       </span>
-      {card.kind === "race" ? (
-        <>
-          <PickLine icon={BEST} picks={card.best} myId={myId} />
-          <PickLine icon={WORST} picks={card.worst} myId={myId} />
-        </>
-      ) : (
-        <span className="flex items-center gap-2 text-sm">
-          <span className="w-6 text-center text-lg leading-none">{BEST}</span>
-          Kto w tym miesiącu zagra wyraźnie lepiej niż zwykle?
-        </span>
-      )}
     </Link>
   );
 }

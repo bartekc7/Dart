@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AddMemberForm } from "@/components/league/AddMemberForm";
@@ -163,11 +164,15 @@ export function SetupView({
               type="button"
               onClick={() => setKind(k.id)}
               aria-pressed={kind === k.id}
-              className="min-h-12 rounded-2xl bg-surface-2 px-1 font-bold ring-1 ring-line first:col-span-2 last:col-span-2 aria-pressed:bg-cream aria-pressed:text-board"
+              className="min-h-12 rounded-2xl bg-surface-2 px-1 font-bold ring-1 ring-line first:col-span-2 aria-pressed:bg-cream aria-pressed:text-board"
             >
               {k.name}
             </button>
           ))}
+          {/* 1 na 1 ma własny ekran (rywal, bilans, rekordy), więc to przejście, a nie wybór. */}
+          <Link href="/1na1" className="flex min-h-12 items-center justify-center gap-1.5 rounded-2xl bg-surface-2 px-1 font-bold ring-1 ring-line active:bg-line">
+            <DuelIcon /> 1 na 1 ›
+          </Link>
         </div>
         {tournament && (
           <div className="mt-4 grid grid-cols-2 gap-2">

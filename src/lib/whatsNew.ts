@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-23-13",
+    date: "23 grudnia",
+    items: [
+      {
+        icon: "duel",
+        title: "1 na 1 w „Nowa gra”",
+        text: "Pojedynki, bilans i rekordy 1 na 1 otworzysz teraz z ekranu „Nowa gra”, razem z innymi rodzajami gier. W ich miejscu na starcie jest gracz miesiąca.",
+      },
+    ],
+  },
+  {
     id: "2026-12-23-12",
     date: "23 grudnia",
     items: [

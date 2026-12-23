@@ -13,7 +13,7 @@ import { Welcome } from "./Welcome";
 import { WhatsNewPopup } from "@/components/WhatsNew";
 import { DuelBanner } from "@/components/duel/DuelHome";
 import { TournamentBanner } from "@/components/tournament/TournamentBanner";
-import { MonthHomeCard } from "./PlayerOfMonth";
+import { MonthHomeTile } from "./PlayerOfMonth";
 import { seasonKey } from "@/lib/game/seasons";
 
 export function HomeScreen() {
@@ -57,7 +57,13 @@ export function HomeScreen() {
           <div className="flex flex-col gap-3">
             <DuelBanner />
             <TournamentBanner myId={me.member.id} />
-            <HomeActions />
+            <HomeActions
+              month={
+                ranking.anyGames && (
+                  <MonthHomeTile myId={me.member.id} version={ranking.rows.map((r) => `${r.id}:${r.games}:${r.wins}:${r.avgPlace}`).join()} />
+                )
+              }
+            />
             {me.member.isOrganizer && !me.league.hasRecoveryCode && (
               <Link
                 href="/liga#odzyskiwanie"
@@ -74,8 +80,7 @@ export function HomeScreen() {
             <InstallHint />
           </div>
         </div>
-        <div className="flex flex-col gap-3 md:sticky md:top-4">
-          {ranking.anyGames && <MonthHomeCard myId={me.member.id} version={ranking.rows.map((r) => `${r.id}:${r.games}:${r.wins}:${r.avgPlace}`).join()} />}
+        <div className="md:sticky md:top-4">
           <Ranking rows={ranking.rows} myId={me.member.id} season={ranking.season} seasonName={ranking.seasonName} anyGames={ranking.anyGames} />
         </div>
       </div>
