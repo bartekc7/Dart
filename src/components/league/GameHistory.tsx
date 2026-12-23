@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { PlayerDot } from "@/components/ui/PlayerDot";
 import { Button } from "@/components/ui/Button";
@@ -8,6 +9,7 @@ import { api } from "@/lib/api";
 import { formatDuration } from "@/lib/game/engine";
 import { gameTitle } from "@/lib/game/modes";
 import type { GameRecord } from "@/lib/game/history";
+import type { TournamentRecord } from "@/lib/server/tournaments";
 import { useLeague, usePlayerColors, usePlayerIcons } from "./LeagueProvider";
 import { Loading } from "./StatusScreens";
 
@@ -24,6 +26,41 @@ function when(iso: string) {
   return `${d.toLocaleDateString("pl-PL", { day: "numeric", month: "short" })} ${time}`;
 }
 
+type Entry = { tournament: TournamentRecord; game: null } | { tournament: null; game: GameRecord };
+
+/** Gry i turnieje razem, od najnowszych. */
+function timeline(games: GameRecord[], tournaments: TournamentRecord[]): Entry[] {
+  const at = (e: Entry) => (e.tournament ?? e.game).finishedAt;
+  const all: Entry[] = [...tournaments.map((tournament) => ({ tournament, game: null })), ...games.map((game) => ({ tournament: null, game }))];
+  return all.sort((a, b) => at(b).localeCompare(at(a)));
+}
+
+/** Turniej w historii: miejsca wszystkich, a po dotknięciu cała drabinka. */
+function TournamentCard({ t }: { t: TournamentRecord }) {
+  const colorOf = usePlayerColors();
+  const iconOf = usePlayerIcons();
+  return (
+    <li>
+      <Link href={`/turniej/${encodeURIComponent(t.id)}`} className="block rounded-2xl bg-surface p-3 ring-1 ring-cream/60 active:bg-surface-2">
+        <span className="mb-1.5 flex items-baseline justify-between text-sm text-muted">
+          <span>{when(t.finishedAt)}</span>
+          <span>🏆 Turniej, mecze do {t.target}</span>
+        </span>
+        <span className="flex flex-col gap-0.5">
+          {t.results.map((r) => (
+            <span key={r.id} className="flex items-center gap-2">
+              <span className="w-6 text-center">{MEDALS[r.place - 1] ?? <span className="font-mono text-sm text-muted">{r.place}.</span>}</span>
+              <PlayerDot color={colorOf(r.id)} icon={iconOf(r.id)} />
+              <span className={`min-w-0 flex-1 truncate ${r.place === 1 ? "font-semibold" : ""}`}>{r.name}</span>
+            </span>
+          ))}
+        </span>
+        <span className="mt-2 block text-sm text-muted">Zobacz drabinkę ›</span>
+      </Link>
+    </li>
+  );
+}
+
 /** Wszystkie gry ligi; organizator może usunąć grę zapisaną przez pomyłkę. */
 export function GameHistory() {
   const { state, refresh } = useLeague();
@@ -31,13 +68,16 @@ export function GameHistory() {
   const iconOf = usePlayerIcons();
   const organizer = state.status === "ready" && state.data.me?.member.isOrganizer === true;
   const [games, setGames] = useState<GameRecord[] | null>(null);
+  const [tournaments, setTournaments] = useState<TournamentRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      setGames((await api<{ games: GameRecord[] }>("/api/games")).games);
+      const data = await api<{ games: GameRecord[]; tournaments: TournamentRecord[] }>("/api/games");
+      setGames(data.games);
+      setTournaments(data.tournaments);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -62,7 +102,7 @@ export function GameHistory() {
   }
 
   if (!games) return error ? <p className="py-10 text-center text-muted">{error}</p> : <Loading />;
-  if (games.length === 0)
+  if (games.length === 0 && tournaments.length === 0)
     return (
       <p className="rounded-2xl border border-dashed border-line p-4 text-center text-sm text-muted">
         Nie ma jeszcze zapisanych gier.
@@ -73,7 +113,7 @@ export function GameHistory() {
     <>
       <FormError message={error} />
       <ul className="flex flex-col gap-2">
-        {games.map((g) => (
+        {timeline(games, tournaments).map(({ tournament, game: g }) => tournament ? <TournamentCard key={tournament.id} t={tournament} /> : (
           <li key={g.id} className="rounded-2xl bg-surface p-3 ring-1 ring-line">
             <div className="mb-1.5 flex items-baseline justify-between text-sm text-muted">
               <span>{when(g.finishedAt)}</span>

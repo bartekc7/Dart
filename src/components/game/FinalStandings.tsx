@@ -52,7 +52,7 @@ export function FinalStandings({ game, myId }: { game: GameState; myId?: string 
               </span>
               <span className="block text-sm text-muted">
                 {sniper ? hitsLabel(game, s.player.id) : `${stats.series} ${seriesWord(stats.series)} · rzucone ${stats.thrown}`}
-                {!s.finished && !game.mode && ` · zostało ${s.remaining}`}
+                {!s.finished && countsDown(game.mode) && ` · zostało ${s.remaining}`}
                 {s.outRound && ` · odpada w rundzie ${s.outRound}`}
                 {s.finished && finishTime(game, s.player.id) !== null && ` · ⏱ ${formatDuration(finishTime(game, s.player.id)!)}`}
               </span>

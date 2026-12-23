@@ -7,7 +7,7 @@ export interface GameRules {
   rules: string[];
 }
 
-const ICONS: Record<GameMode | "classic", string> = { classic: "🎯", killer: "⚔️", survival: "🏁", sniper: "🔭", teams: "🛡️" };
+const ICONS: Record<GameMode | "classic", string> = { classic: "🎯", killer: "⚔️", survival: "🏁", sniper: "🔭", teams: "🛡️", match: "🏆" };
 
 /** Pełne zasady właśnie tej rozgrywki, z jej celem, liczbą serii i drużyn (okno zasad w podglądzie). */
 export function gameRules(game: GameState): GameRules {
@@ -43,6 +43,12 @@ function rulesOf({ mode, settings: { target }, teams }: GameState): string[] {
         "W każdej serii wszyscy celują w to samo wylosowane pole: 1–20 albo środek.",
         "Trafienie to 1 punkt, double 2, triple 3. W środku 25 daje 1 punkt, a Bull 2. Inne pola to 0.",
         `Po ${target} seriach wygrywa najwięcej punktów. Każdy remis rozstrzyga dogrywka w nowe pole, a o pierwsze miejsce gra się na końcu.`,
+      ];
+    case "match":
+      return [
+        `Obie osoby zaczynają z ${target} punktami i schodzą do równego zera. Zaczyna osoba niżej w rankingu.`,
+        "Seria większa niż to, co zostało, się nie liczy. Kończyć można dowolnym polem, nie musi to być double.",
+        "Kto pierwszy zejdzie do zera, przechodzi dalej w drabince. Przegrana osoba odpada z turnieju.",
       ];
     case "teams":
       return [

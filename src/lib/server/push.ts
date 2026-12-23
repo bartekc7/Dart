@@ -154,6 +154,28 @@ export async function notifyGameInvite(db: Db, gameId: string, memberIds: string
   );
 }
 
+/** Zaproszenie do turnieju – na telefony wskazanych graczy. */
+export async function notifyTournamentInvite(db: Db, id: string, memberIds: string[], send: PushSender = sendWebPush) {
+  const { rows } = await db.query(
+    "select t.target, m.name as by_name from tournaments t left join members m on m.id = t.created_by where t.id = $1 and t.cancelled_at is null",
+    [id],
+  );
+  if (!rows[0]) return;
+  const { rows: devices } = await db.query("select token_hash from devices where member_id = any($1)", [memberIds]);
+  await sendTo(
+    db,
+    devices.map((d) => d.token_hash),
+    {
+      title: `🏆 ${rows[0].by_name ?? "Liga"} zaprasza Cię do turnieju`,
+      body: `Drabinka, mecze do ${rows[0].target}. Potwierdź udział.`,
+      url: `/turniej/${encodeURIComponent(id)}`,
+      tag: `turniej-${id}`,
+      ttlSeconds: 24 * 60 * 60,
+    },
+    send,
+  );
+}
+
 /** Zaproszenie 1 na 1 – na telefony rywala (gracza ligi albo gościa). */
 export async function notifyDuelInvite(db: Db, duelId: string, send: PushSender = sendWebPush) {
   const { rows } = await db.query(

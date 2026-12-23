@@ -328,6 +328,7 @@ function Finished({ game, myId }: { game: LiveGame; myId: string }) {
   const [, markSeen] = useSeenFinished();
   const won = placeOf(game.state, myId) === 1;
   const winner = winnerName(game.state);
+  const { tournament } = game.state;
 
   useEffect(() => {
     refresh(); // ranking na starcie już z tą grą
@@ -355,10 +356,10 @@ function Finished({ game, myId }: { game: LiveGame; myId: string }) {
         <Button
           onClick={() => {
             markSeen(game.id);
-            router.push("/");
+            router.push(tournament ? `/turniej/${encodeURIComponent(tournament.id)}` : "/");
           }}
         >
-          Wróć do rankingu
+          {tournament ? "🏆 Zobacz drabinkę" : "Wróć do rankingu"}
         </Button>
       </div>
     </div>

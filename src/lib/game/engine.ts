@@ -2,7 +2,7 @@ import { eliminationOf, isElimination } from "./elimination";
 import { countsDown, type GameMode } from "./modes";
 import { isSniper, isSniperSeries, sniperOf, sniperPoints } from "./sniper";
 import { areTeams, isTeamGame, redrawTeams, TEAM_TARGETS, teamOf, throwOrder } from "./teams";
-import type { GameState, Placement, Player, PlayerId, Team, Turn } from "./types";
+import type { GameState, MatchRef, Placement, Player, PlayerId, Team, Turn } from "./types";
 
 export const MAX_SCORE_PER_TURN = 180;
 export const DEFAULT_TARGET = 101;
@@ -40,7 +40,7 @@ export function createGame(players: Player[], target: number = DEFAULT_TARGET): 
 }
 
 /** Gra spoza rankingu (Killer, Przetrwanie, Snajper): bez celu punktowego, w Snajperze z liczbą serii. */
-export function createModeGame(players: Player[], mode: Exclude<GameMode, "teams">, series = 0): GameState {
+export function createModeGame(players: Player[], mode: Exclude<GameMode, "teams" | "match">, series = 0): GameState {
   if (!enoughPlayers(players.length)) throw new Error(`Ta gra jest od ${MIN_PLAYERS} graczy.`);
   if (mode === "sniper" && !isSniperSeries(series)) throw new Error("Wybierz liczbę serii.");
   return { id: newId(), mode, settings: { target: mode === "sniper" ? series : 0 }, players, turns: [] };
@@ -53,6 +53,12 @@ export function createTeamGame(players: Player[], teams: Team[], target: number)
   const order = throwOrder(teams).flatMap((id) => byId.get(id) ?? []);
   if (order.length !== players.length || !areTeams(teams, order)) throw new Error("Drużyny muszą być równe.");
   return { id: newId(), mode: "teams", settings: { target }, teams, players: order, turns: [] };
+}
+
+/** Mecz turniejowy dwóch osób; zaczyna pierwsza z listy. */
+export function createMatch(players: Player[], target: number, tournament: MatchRef): GameState {
+  if (players.length !== 2) throw new Error("Mecz turniejowy grają dwie osoby.");
+  return { ...createGame(players, target), mode: "match", tournament };
 }
 
 /** Punkty zdobyte przez gracza (serie z przekroczeniem się nie liczą). */
@@ -325,7 +331,7 @@ export function rematch(state: GameState): GameState {
   if (isTeamGame(state)) return createTeamGame(state.players, redrawTeams(state.teams, newId()), state.settings.target);
   const [first, ...rest] = state.players;
   const players = first ? [...rest, first] : [];
-  return state.mode && state.mode !== "teams" ? createModeGame(players, state.mode, state.settings.target) : createGame(players, state.settings.target);
+  return state.mode && state.mode !== "teams" && state.mode !== "match" ? createModeGame(players, state.mode, state.settings.target) : createGame(players, state.settings.target);
 }
 
 /** Czy zapisany stan pasuje do obecnego formatu (stare zapisy pomijamy). */

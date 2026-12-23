@@ -7,6 +7,8 @@ import { FAST_POLL_MS, usePoll } from "@/lib/live/usePoll";
 import type { DuelsMe } from "@/lib/server/duels";
 import type { GameInvite, LiveGame } from "@/lib/server/league";
 import { GameInviteDialog } from "@/components/live/GameInvite";
+import { TournamentInviteDialog } from "@/components/tournament/TournamentInvite";
+import type { TournamentInvite } from "@/lib/server/tournaments";
 import { InviteCard } from "./InviteCard";
 
 /** Gdy czekam na odpowiedź rywala albo ktoś w lidze gra – szybciej (zmiany widać po 1–2 s). */
@@ -14,7 +16,7 @@ const BUSY_POLL_MS = FAST_POLL_MS;
 /** Gdy nic się nie dzieje: rzadko, żeby nie zużywać limitów serwera i bazy. */
 const IDLE_POLL_MS = 10_000;
 
-type Pulse = DuelsMe & { live?: LiveGame[] | null; gameInvite?: GameInvite | null };
+type Pulse = DuelsMe & { live?: LiveGame[] | null; gameInvite?: GameInvite | null; tournamentInvite?: TournamentInvite | null };
 
 const DuelContext = createContext<DuelsMe | null>(null);
 const LiveContext = createContext<{ games: LiveGame[] | null; want: (on: boolean) => void } | null>(null);
@@ -39,6 +41,7 @@ export function DuelProvider({ children }: { children: ReactNode }) {
         {children}
         {data?.incoming && <IncomingInvite key={data.incoming.id} duel={data.incoming} />}
         {data?.gameInvite && <GameInviteDialog key={data.gameInvite.id} invite={data.gameInvite} />}
+        {data?.tournamentInvite && !data.gameInvite && <TournamentInviteDialog key={data.tournamentInvite.id} invite={data.tournamentInvite} />}
       </LiveContext.Provider>
     </DuelContext.Provider>
   );

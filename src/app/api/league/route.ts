@@ -1,18 +1,20 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { deviceToken, handle } from "@/lib/server/http";
 import { inactiveMembers, leagueRanking, listMembers, recentGamesOf, whoAmI } from "@/lib/server/league";
+import { openTournament } from "@/lib/server/tournaments";
 
-/** Stan ligi dla tego urządzenia: liga, kim jestem, gracze (także nieaktywni), ranking i moje ostatnie gry. */
+/** Stan ligi dla tego urządzenia: liga, kim jestem, gracze (także nieaktywni), ranking moje ostatnie gry i trwający turniej. */
 export async function GET(req: NextRequest) {
   return handle(async (db) => {
     const me = await whoAmI(db, deviceToken(req));
     if (!me) return NextResponse.json({ me: null });
-    const [members, inactive, ranking, myGames] = await Promise.all([
+    const [members, inactive, ranking, myGames, tournament] = await Promise.all([
       listMembers(db, me.league.id),
       inactiveMembers(db, me.league.id),
       leagueRanking(db, me.league.id),
       recentGamesOf(db, me.member.id),
+      openTournament(db, me.league.id),
     ]);
-    return NextResponse.json({ me, members, inactive, ranking, myGames });
+    return NextResponse.json({ me, members, inactive, ranking, myGames, tournament });
   }, req);
 }
