@@ -95,6 +95,27 @@ describe.skipIf(!url)("potwierdzanie udziału w grze", () => {
     await deleteLiveGame(db, A, "g2");
   });
 
+  it("wynik dosłany po czasie: data końca gry zostaje, a podgląd przestaje „trwać”", async () => {
+    const players = [A.member.id, B.member.id, darek];
+    await publishLiveGame(db, A, { ...game("late", players), rev: 1 });
+    await answerInvite(db, B, "late", true);
+    await publishLiveGame(db, A, { ...game("late", players, [40]), rev: 2 });
+    // Reszta gry bez zasięgu; wynik dochodzi dwa dni później.
+    const DAY = 24 * 60 * 60 * 1000;
+    const done = game("late", players, [40, 101, 101]);
+    await saveGame(db, A, { ...done, finishedAgo: 2 * DAY });
+    const savedAt = async () =>
+      new Date((await leagueGames(db, A.league.id)).find((x) => x.id === "late")!.finishedAt).getTime();
+    const first = await savedAt();
+    expect(Math.abs(Date.now() - 2 * DAY - first)).toBeLessThan(60_000);
+    const live = await liveGame(db, A.league.id, "late");
+    expect(live?.finished).toBe(true);
+    expect(live?.state.turns).toHaveLength(3);
+    // Ponowny zapis (np. wejście na ekran wyników) nie przesuwa daty.
+    await saveGame(db, A, { ...done, finishedAgo: 1000 });
+    expect(await savedAt()).toBe(first);
+  });
+
   it("odmowa, zmiana składu i limit 3 graczy", async () => {
     await publishLiveGame(db, A, { ...game("g3", [A.member.id, B.member.id, C.member.id, darek]), rev: 1 });
     await answerInvite(db, B, "g3", true);

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { Field, FormError } from "@/components/ui/Field";
 import { api } from "@/lib/api";
 import { useStoredGame } from "@/lib/game/storage";
+import { pendingGames } from "@/lib/game/pending";
 import type { ClearMode } from "@/lib/server/league";
 import { useLeague } from "./LeagueProvider";
 
@@ -33,6 +34,7 @@ export function ClearLeague({ leagueName }: { leagueName: string }) {
       await api("/api/league/clear", { body: { mode, leagueName: typed } });
       // Trwająca gra na tym telefonie też znika (na serwerze kasujemy podgląd na żywo).
       setGame(null);
+      pendingGames.clear();
       setDone(mode === "all" ? "Liga wyczyszczona: usunięto gry i graczy." : "Usunięto wszystkie gry.");
       setOpen(false);
       setTyped("");

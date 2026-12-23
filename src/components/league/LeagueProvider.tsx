@@ -3,8 +3,9 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, ApiError } from "@/lib/api";
 import { playerColor } from "@/lib/colors";
-import { loadLeagueCache, saveLeagueCache, stateAfterFailure, type LoadState } from "@/lib/leagueCache";
+import { loadLeagueCache, saveLeagueCache, stateAfterFailure, stateFromCache, type LoadState } from "@/lib/leagueCache";
 import { withRetry } from "@/lib/retry";
+import { pendingGames } from "@/lib/game/pending";
 import type { RankingRow } from "@/lib/game/history";
 import type { OrderMode } from "@/lib/game/order";
 import type { EntryMode } from "@/lib/game/types";
@@ -22,15 +23,23 @@ export interface LeagueData {
 
 type State = LoadState<LeagueData>;
 
-const LeagueContext = createContext<{ state: State; refresh: () => Promise<void> } | null>(null);
+const LeagueContext = createContext<{ state: State; opening: boolean; refresh: () => Promise<void> } | null>(null);
 
 const EMPTY: LeagueData = { me: null, members: [], inactive: [], ranking: { rows: [], games: 0, season: seasonKey(new Date()), anyGames: false }, myGames: [] };
 
 /** Co ile ponawiać wczytanie, gdy pokazujemy ostatnie znane dane. */
 const OFFLINE_RETRY_MS = 15_000;
+/** Animacja na starcie: jeden pełny skok nad rzutką (.ld-runner w globals.css), choć liga jest gotowa od razu. */
+const OPENING_MS = 1200;
 
 export function LeagueProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>({ status: "loading" });
+  // Aplikacja właśnie się otwiera: ekran startowy pokazuje jeszcze animację.
+  const [opening, setOpening] = useState(true);
+  useEffect(() => {
+    const t = setTimeout(() => setOpening(false), OPENING_MS);
+    return () => clearTimeout(t);
+  }, []);
   // Numer ostatniego żądania: wynik starszego (np. wolniejszego) nie nadpisuje nowszego.
   const seq = useRef(0);
 
@@ -52,7 +61,10 @@ export function LeagueProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const counter = seq;
-    const t = setTimeout(() => void refresh(), 0);
+    const t = setTimeout(() => {
+      setState((prev) => stateFromCache(prev, loadLeagueCache<LeagueData>(), EMPTY));
+      void refresh();
+    }, 0);
     return () => {
       clearTimeout(t);
       counter.current++; // wynik po odmontowaniu już nas nie interesuje
@@ -87,7 +99,26 @@ export function LeagueProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(t);
   }, [offline, refresh]);
 
-  return <LeagueContext.Provider value={{ state, refresh }}>{children}</LeagueContext.Provider>;
+  // Wyniki gier niezapisane z braku zasięgu wysyłamy same: po otwarciu aplikacji,
+  // powrocie z tła, odzyskaniu sieci i co chwilę, dopóki coś czeka.
+  useEffect(() => {
+    const send = () => {
+      if (document.visibilityState === "visible" && pendingGames.hasWaiting()) void pendingGames.flush();
+    };
+    send();
+    const offSaved = pendingGames.onSaved(() => void refresh());
+    const t = setInterval(send, OFFLINE_RETRY_MS);
+    document.addEventListener("visibilitychange", send);
+    window.addEventListener("online", send);
+    return () => {
+      offSaved();
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", send);
+      window.removeEventListener("online", send);
+    };
+  }, [refresh]);
+
+  return <LeagueContext.Provider value={{ state, opening, refresh }}>{children}</LeagueContext.Provider>;
 }
 
 export function useLeague() {

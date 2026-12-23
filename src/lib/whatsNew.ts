@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-23",
+    date: "23 grudnia",
+    items: [
+      {
+        icon: "📶",
+        title: "Wynik nie przepadnie bez zasięgu",
+        text: "Gdy na koniec gry zabraknie internetu, telefon zapamięta wynik i sam go zapisze, gdy wróci zasięg. Można od razu zacząć rewanż albo zamknąć aplikację.",
+      },
+    ],
+  },
+  {
     id: "2026-12-21-3",
     date: "21 grudnia",
     items: [

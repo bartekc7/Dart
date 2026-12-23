@@ -16,12 +16,12 @@ import { MonthHomeCard } from "./PlayerOfMonth";
 import { seasonKey } from "@/lib/game/seasons";
 
 export function HomeScreen() {
-  const { state } = useLeague();
-  if (state.status !== "ready") {
+  const { state, opening } = useLeague();
+  if (opening || state.status !== "ready") {
     return (
       <>
         <HomeHeader />
-        {state.status === "loading" ? <Loading /> : <LoadError {...state} />}
+        {!opening && state.status === "error" ? <LoadError {...state} /> : <Loading />}
       </>
     );
   }
