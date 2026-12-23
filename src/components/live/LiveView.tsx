@@ -14,6 +14,8 @@ import { EliminationHeadline, Lives, RoundNote, RoundScore } from "@/components/
 import { eliminationOf, isElimination, roundNote } from "@/lib/game/elimination";
 import { countsDown, ELIMINATION, gameTitle } from "@/lib/game/modes";
 import { SniperHeadline } from "@/components/game/SniperParts";
+import { formatOdds } from "@/lib/game/odds";
+import { useOdds, type PlayerOdds } from "./useOdds";
 import { gameRules } from "@/lib/game/rules";
 import { isSniper, sniperNote, sniperOf } from "@/lib/game/sniper";
 import { isTeamGame, teamOf } from "@/lib/game/teams";
@@ -94,6 +96,23 @@ function BannerMark({ color, icon }: { color: string; icon: string | null }) {
   );
 }
 
+const ODDS_RULE = "Kurs pokazuje szansę na wygraną, policzoną z wcześniejszych serii i tego, ile komu zostało. 2,00 to 50%, a 4,00 to 25%. Im niższy kurs, tym większa szansa. Strzałka mówi, czy kurs po ostatniej serii wzrósł, czy spadł.";
+
+/** Kurs na wygraną w ramce, jak w ofercie bukmachera, ze strzałką po zmianie. */
+function OddsTag({ odds, change }: PlayerOdds) {
+  return (
+    <span className="flex min-w-[4.75rem] items-center justify-center gap-1 rounded-lg bg-cream px-2 py-1 font-bold text-board tabular-nums">
+      <span className="sr-only">kurs</span>
+      {formatOdds(odds)}
+      {change !== 0 && (
+        <span className="text-[0.65rem]" aria-label={change > 0 ? "wzrósł" : "spadł"}>
+          {change > 0 ? "▲" : "▼"}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function Playing({ game, myId }: { game: LiveGame; myId: string }) {
   const { state } = game;
   const player = currentPlayer(state);
@@ -110,6 +129,8 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
   const records = useGameRecords(state);
   const memberName = useMemberName();
   const [rules, setRules] = useState(false);
+  const odds = useOdds(state);
+  const about = gameRules(state);
   // Podgląd trwającej gry nie gasi ekranu (puszcza po 10 min bez rzutu).
   useWakeLockWhileChanging(game.updatedAt);
 
@@ -161,7 +182,7 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
           </p>
         )}
       </section>
-      {rules && <RulesDialog {...gameRules(state)} onClose={() => setRules(false)} />}
+      {rules && <RulesDialog {...about} rules={odds ? [...about.rules, ODDS_RULE] : about.rules} onClose={() => setRules(false)} />}
 
       {elim && <RoundNote text={roundNote(state, elim)} />}
       {sniper && <RoundNote text={sniperNote(state, sniper)} />}
@@ -195,6 +216,7 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
                   </span>
                 )}
               </span>
+              {odds?.has(p.id) && <OddsTag {...odds.get(p.id)!} />}
               {place ? (
                 <span className="text-lg font-bold" aria-label={`${place}. miejsce`}>
                   {MEDALS[place - 1] ?? `${place}.`}
@@ -202,7 +224,7 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
               ) : elim ? (
                 <RoundScore e={elim} id={p.id} />
               ) : (
-                <span className="font-mono text-xl font-bold tabular-nums">{sniper ? sniper.scores.get(p.id) : remainingFor(state, p.id)}</span>
+                <span className={`font-mono text-xl font-bold tabular-nums ${odds ? "w-11 text-right" : ""}`}>{sniper ? sniper.scores.get(p.id) : remainingFor(state, p.id)}</span>
               )}
             </li>
           );

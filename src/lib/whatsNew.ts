@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-23-10",
+    date: "23 grudnia",
+    items: [
+      {
+        icon: "📈",
+        title: "Kursy w podglądzie gry",
+        text: "W podglądzie gry ligowej i meczu turniejowego widać kurs na wygraną każdego gracza. Im niższy, tym większa szansa. Kursy wyglądają jak u bukmachera, liczą się z wcześniejszych serii, a strzałka pokazuje zmianę po ostatniej serii. To tylko zabawa, bez obstawiania.",
+      },
+    ],
+  },
+  {
     id: "2026-12-23-9",
     date: "23 grudnia",
     items: [
@@ -605,7 +616,7 @@ const PAST_USE_KEYS = [
 /** Wydania, których użytkownik jeszcze nie widział (najnowsze pierwsze). */
 export function unseenReleases(seen: string | null): WhatsNewRelease[] {
   if (!seen) return RELEASES;
-  return RELEASES.filter((r) => r.id > seen);
+  return RELEASES.filter((r) => r.id.localeCompare(seen, "en", { numeric: true }) > 0);
 }
 
 export type WhatsNewDay = { key: string; date: string; items: WhatsNewItem[] };

@@ -41,6 +41,10 @@ serwer co ok. 1,5 s, gdy trwa gra, i co ok. 10 s, gdy nic się nie dzieje (po b�
 i tylko wtedy, gdy ekran jest włączony. Po końcu gry podgląd
 pokazuje klasyfikację, a start ranking i „Twoje ostatnie gry”.
 
+W grze ligowej i meczu turniejowym podgląd pokazuje kursy na wygraną (`src/lib/game/odds.ts`).
+Telefon pobiera raz wcześniejsze serie ligi (`/api/odds`) i po każdej serii sam dogrywa grę
+wiele razy do końca. Poniżej 30 serii w lidze kursów nie ma.
+
 ## Pozostałe funkcje
 
 - **Powiadomienia o zaproszeniu** (Opcje › Powiadomienia): Web Push dla gry ligowej i 1 na 1, także na zablokowany telefon.

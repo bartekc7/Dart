@@ -14,6 +14,7 @@ import { computeRecords, type RecordsState } from "../game/records";
 import { ORDER_MODES, toOrderMode, type OrderMode } from "../game/order";
 import type { EntryMode, GameState, Turn } from "../game/types";
 import type { Db } from "./db";
+import { oddsData, type OddsData } from "../game/odds";
 import { closeIfFinished, parseMatchRef, reopenForUndo, requireMatch } from "./tournaments";
 import { defaultLook, lookKey, parseLook, type Look, type LookKey } from "../looks";
 
@@ -895,6 +896,21 @@ export async function deleteGame(db: Db, me: Me, id: string) {
   if (rows[0].tournament_id) await reopenForUndo(db, me.league.id, rows[0].tournament_id, rows[0].match_no);
   await db.query("delete from games where id = $1 and league_id = $2", [id, me.league.id]);
   await db.query("delete from mode_games where id = $1 and league_id = $2", [id, me.league.id]);
+}
+
+/** Z tylu ostatnich gier i meczów turniejowych liczymy kursy. */
+const ODDS_GAMES = 100;
+
+/** Serie do liczenia kursów: gry ligowe i mecze turniejowe, bo w obu schodzi się do zera. */
+export async function leagueOdds(db: Db, leagueId: string, players: string[]): Promise<OddsData> {
+  const { rows } = await db.query(
+    `select target, turns, finished_at from games where league_id = $1
+     union all
+     select target, turns, finished_at from mode_games where league_id = $1 and mode = 'match'
+      order by finished_at desc limit $2`,
+    [leagueId, ODDS_GAMES],
+  );
+  return oddsData(rows, players);
 }
 
 export const HISTORY_GAMES = 50;

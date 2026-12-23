@@ -18,8 +18,10 @@ describe("co nowego", () => {
 
   it("wydania są od najnowszego, z unikalnymi id", () => {
     const ids = RELEASES.map((r) => r.id);
-    expect([...ids].sort().reverse()).toEqual(ids);
+    expect([...ids].sort((a, b) => b.localeCompare(a, "en", { numeric: true }))).toEqual(ids);
     expect(new Set(ids).size).toBe(ids.length);
+    // Dziesiąte wydanie dnia jest nowsze od dziewiątego.
+    expect(unseenReleases("2026-12-23-9").map((r) => r.id)).toContain("2026-12-23-10");
   });
 
   it("grupuje wydania z jednego dnia pod jedną datą", () => {

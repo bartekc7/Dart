@@ -11,6 +11,7 @@ import {
   inactiveMembers,
   leagueAchievements,
   leagueGames,
+  leagueOdds,
   leagueRanking,
   liveGame,
   memberStats,
@@ -63,6 +64,11 @@ describe.skipIf(!url)("gry na eliminację w bazie", () => {
     expect(games.map((g) => [g.id, g.mode])).toEqual([["z1", undefined], ["s1", "survival"]]);
     expect(games[1].results.map((r) => [r.name, r.place, r.thrown])).toEqual([["Kuba", 1, 80], ["Marek", 2, 80], ["Ola", 3, 10]]);
     expect((await recentGamesOf(db, ids[1])).map((g) => [g.mode, g.place, g.players])).toEqual([[undefined, 2, 3], ["survival", 1, 3]]);
+
+    // Kursy korzystają tylko z gier, w których schodzi się do zera.
+    const odds = await leagueOdds(db, me.league.id, [ids[1]]);
+    expect(odds.league.open).toEqual([101, 101]);
+    expect(odds.players).toEqual({ [ids[1]]: { open: [101], end: [[], [], []] } });
 
     expect((await leagueRanking(db, me.league.id)).games).toBe(1);
     expect((await memberStats(db, me.league.id, ids[1])).games).toBe(1);
