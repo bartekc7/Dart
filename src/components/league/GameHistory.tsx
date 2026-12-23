@@ -8,6 +8,7 @@ import { FormError } from "@/components/ui/Field";
 import { api } from "@/lib/api";
 import { formatDuration } from "@/lib/game/engine";
 import { gameTitle } from "@/lib/game/modes";
+import { TOURNAMENT_KINDS } from "@/lib/game/tournament";
 import type { GameRecord } from "@/lib/game/history";
 import type { TournamentRecord } from "@/lib/server/tournaments";
 import { useLeague, usePlayerColors, usePlayerIcons } from "./LeagueProvider";
@@ -35,7 +36,7 @@ function timeline(games: GameRecord[], tournaments: TournamentRecord[]): Entry[]
   return all.sort((a, b) => at(b).localeCompare(at(a)));
 }
 
-/** Turniej w historii: miejsca wszystkich, a po dotknięciu cała drabinka. */
+/** Turniej w historii: miejsca wszystkich, a po dotknięciu wszystkie mecze. */
 function TournamentCard({ t }: { t: TournamentRecord }) {
   const colorOf = usePlayerColors();
   const iconOf = usePlayerIcons();
@@ -44,7 +45,7 @@ function TournamentCard({ t }: { t: TournamentRecord }) {
       <Link href={`/turniej/${encodeURIComponent(t.id)}`} className="block rounded-2xl bg-surface p-3 ring-1 ring-cream/60 active:bg-surface-2">
         <span className="mb-1.5 flex items-baseline justify-between text-sm text-muted">
           <span>{when(t.finishedAt)}</span>
-          <span>🏆 Turniej, mecze do {t.target}</span>
+          <span>🏆 {TOURNAMENT_KINDS[t.kind].name}, mecze do {t.target}</span>
         </span>
         <span className="flex flex-col gap-0.5">
           {t.results.map((r) => (
@@ -55,7 +56,7 @@ function TournamentCard({ t }: { t: TournamentRecord }) {
             </span>
           ))}
         </span>
-        <span className="mt-2 block text-sm text-muted">Zobacz drabinkę ›</span>
+        <span className="mt-2 block text-sm text-muted">Zobacz mecze ›</span>
       </Link>
     </li>
   );

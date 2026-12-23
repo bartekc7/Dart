@@ -1,3 +1,4 @@
+import { TOURNAMENT_KINDS, type TournamentKind } from "../game/tournament";
 import { gameTitle } from "../game/modes";
 import type { GameState } from "../game/types";
 import { generateVAPIDKeys, sendNotification } from "web-push";
@@ -157,7 +158,7 @@ export async function notifyGameInvite(db: Db, gameId: string, memberIds: string
 /** Zaproszenie do turnieju – na telefony wskazanych graczy. */
 export async function notifyTournamentInvite(db: Db, id: string, memberIds: string[], send: PushSender = sendWebPush) {
   const { rows } = await db.query(
-    "select t.target, m.name as by_name from tournaments t left join members m on m.id = t.created_by where t.id = $1 and t.cancelled_at is null",
+    "select t.kind, t.target, m.name as by_name from tournaments t left join members m on m.id = t.created_by where t.id = $1 and t.cancelled_at is null",
     [id],
   );
   if (!rows[0]) return;
@@ -167,7 +168,7 @@ export async function notifyTournamentInvite(db: Db, id: string, memberIds: stri
     devices.map((d) => d.token_hash),
     {
       title: `🏆 ${rows[0].by_name ?? "Liga"} zaprasza Cię do turnieju`,
-      body: `Drabinka, mecze do ${rows[0].target}. Potwierdź udział.`,
+      body: `${TOURNAMENT_KINDS[rows[0].kind as TournamentKind].name}, mecze do ${rows[0].target}. Potwierdź udział.`,
       url: `/turniej/${encodeURIComponent(id)}`,
       tag: `turniej-${id}`,
       ttlSeconds: 24 * 60 * 60,

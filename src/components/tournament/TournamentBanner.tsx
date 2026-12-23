@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useLeague } from "@/components/league/LeagueProvider";
-import { bracketOf, isReady } from "@/lib/game/bracket";
+import { isReady } from "@/lib/game/bracket";
+import { scheduleOf } from "@/lib/game/tournament";
 
 /** Pasek na ekranie głównym: trwający turniej i najbliższy mecz (najpierw mój). */
 export function TournamentBanner({ myId }: { myId: string }) {
@@ -10,13 +11,13 @@ export function TournamentBanner({ myId }: { myId: string }) {
   const t = state.status === "ready" ? state.data.tournament : null;
   if (!t) return null;
   const nameOf = (id: string | null) => t.players.find((p) => p.id === id)?.name ?? "";
-  const ready = bracketOf(t.players.map((p) => p.id), new Map(t.results.map((r) => [r.no, r.winner])))
+  const ready = scheduleOf(t.kind, t.players.map((p) => p.id), t.results)
     .rounds.flatMap((r) => r.matches.map((m) => ({ ...m, round: r.name })))
     .filter(isReady);
   const mine = ready.find((m) => m.a.player === myId || m.b.player === myId);
   const next = mine ?? ready[0];
   const text =
-    t.status === "lobby" ? "Zbieramy graczy" : mine ? `Grasz z: ${nameOf(mine.a.player === myId ? mine.b.player : mine.a.player)}` : next ? `Teraz: ${nameOf(next.a.player)} i ${nameOf(next.b.player)}` : "Zobacz drabinkę";
+    t.status === "lobby" ? "Zbieramy graczy" : mine ? `Grasz z: ${nameOf(mine.a.player === myId ? mine.b.player : mine.a.player)}` : next ? `Teraz: ${nameOf(next.a.player)} i ${nameOf(next.b.player)}` : "Zobacz mecze";
   return (
     <Link
       href={`/turniej/${encodeURIComponent(t.id)}`}

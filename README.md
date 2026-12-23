@@ -49,7 +49,7 @@ pokazuje klasyfikację, a start ranking i „Twoje ostatnie gry”.
 - **Killer i Przetrwanie** (wybór na ekranie „Nowa gra”): gry na eliminację dla 3 i więcej osób. Osobne tabele (`mode_games`), widoczne w historii, bez wpływu na ranking i statystyki.
 - **Snajper** (tamże): 5, 7 albo 10 serii w wylosowane pole, to samo dla wszystkich. Pola wynikają z identyfikatora gry, więc nie są nigdzie zapisywane.
 - **Wojna drużyn** (tamże): od 4 osób, parzyście. Wylosowane drużyny schodzą wspólnie do zera z 201–501. Składy są w `mode_games.teams`, wynik poza rankingiem.
-- **Turniej** (tamże): drabinka od 3 osób, jeden naraz w lidze, ekran `/turniej/[id]`. Drabinka wynika z wylosowanej kolejności graczy (`tournaments`) i zapisanych meczów (`mode_games.tournament_id`), więc nie ma osobnego zapisu. Bez wpływu na ranking.
+- **Turniej** (tamże): drabinka albo „Każdy z każdym” od 3 osób, jeden naraz w lidze, ekran `/turniej/[id]`. Terminarz wynika z wylosowanej kolejności graczy (`tournaments`) i zapisanych meczów (`mode_games.tournament_id`), więc nie ma osobnego zapisu. Bez wpływu na ranking.
 - **Trening solo** (`/trening`): swobodny, Celowanie, Dookoła tarczy, Kończenie. Wyniki widzi tylko gracz.
 - **Sezony, statystyki i historia** (`/sezony`, `/statystyki`, `/historia`), karta gracza z formą i osiągnięciami (`/gracz/[id]`).
 - **Panel admina** (`/admin`): rejestr zdarzeń, błędy i nieaktywne ligi. Wymaga zmiennej `ADMIN_KEY` (co najmniej 12 znaków), wejście przez `/admin?zaloguj`.

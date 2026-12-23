@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { FormError } from "@/components/ui/Field";
 import { api, type ApiError } from "@/lib/api";
+import { TOURNAMENT_KINDS } from "@/lib/game/tournament";
 import type { TournamentInvite } from "@/lib/server/tournaments";
 
 /** Karta zaproszenia do turnieju: „Nie gram” / „✓ Gram”. */
@@ -14,7 +15,7 @@ export function TournamentInviteCard({
   error,
   onAnswer,
 }: {
-  invite: Pick<TournamentInvite, "by" | "target" | "players">;
+  invite: Pick<TournamentInvite, "by" | "kind" | "target" | "players">;
   busy?: boolean;
   error?: string | null;
   onAnswer: (yes: boolean) => void;
@@ -28,7 +29,7 @@ export function TournamentInviteCard({
         <p className="mt-1 text-2xl">
           <strong>{invite.by}</strong> zaprasza Cię do turnieju
         </p>
-        <p className="mt-1 opacity-90">Drabinka, mecze do {invite.target}</p>
+        <p className="mt-1 opacity-90">{TOURNAMENT_KINDS[invite.kind].name}, mecze do {invite.target}</p>
         <p className="mt-1 text-sm opacity-80">{invite.players.join(", ")}</p>
       </div>
       <FormError message={error ?? null} />

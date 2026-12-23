@@ -279,6 +279,8 @@ create table if not exists tournaments (
   cancelled_at timestamptz
 );
 create index if not exists tournaments_league_finished on tournaments (league_id, finished_at desc);
+-- Rodzaj turnieju (TournamentKind): drabinka albo każdy z każdym.
+alter table tournaments add column if not exists kind text not null default 'bracket';
 -- W lidze trwa jeden turniej naraz.
 create unique index if not exists tournaments_one_open on tournaments (league_id) where finished_at is null and cancelled_at is null;
 -- Mecz turnieju: który turniej i numer meczu w drabince. Jeden wynik na mecz.

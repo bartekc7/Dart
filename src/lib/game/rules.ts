@@ -48,7 +48,7 @@ function rulesOf({ mode, settings: { target }, teams }: GameState): string[] {
       return [
         `Obie osoby zaczynają z ${target} punktami i schodzą do równego zera. Zaczyna osoba niżej w rankingu.`,
         "Seria większa niż to, co zostało, się nie liczy. Kończyć można dowolnym polem, nie musi to być double.",
-        "Kto pierwszy zejdzie do zera, przechodzi dalej w drabince. Przegrana osoba odpada z turnieju.",
+        "Kto pierwszy zejdzie do zera, wygrywa mecz. W drabince przechodzi dalej, a przegrana osoba odpada.",
       ];
     case "teams":
       return [

@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-23-9",
+    date: "23 grudnia",
+    items: [
+      {
+        icon: "🔄",
+        title: "Turniej „Każdy z każdym”",
+        text: "Przy zakładaniu turnieju wybierz „Każdy z każdym” zamiast drabinki. Każda para gra jeden mecz, a tabela zmienia się po każdym z nich. Decydują wygrane, potem bezpośredni mecz i średnia na serię. Przed startem widać, ile będzie meczów.",
+      },
+    ],
+  },
+  {
     id: "2026-12-23-8",
     date: "23 grudnia",
     items: [
