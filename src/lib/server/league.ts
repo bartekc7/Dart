@@ -912,6 +912,11 @@ export interface LeagueRanking {
   season: string;
   /** Liga ma jakiekolwiek gry (także z poprzednich sezonów). */
   anyGames: boolean;
+  /**
+   * Tylko dopóki w bieżącym sezonie nie ma gier: ranking ostatniego sezonu z grami.
+   * Służy wyłącznie do ułożenia kolejności rzucania w pierwszej grze nowego sezonu.
+   */
+  previousRows?: RankingRow[];
 }
 
 /** Ranking bieżącego sezonu (kwartał w czasie polskim): wszystkie jego gry. */
@@ -924,7 +929,11 @@ export async function leagueRanking(db: Db, leagueId: string, now: Date = new Da
     (await db.query("select 1 from games where league_id = $1 limit 1", [leagueId])).rows.length > 0;
   const season = seasonKey(now);
   const name = (await seasonNames(db, leagueId)).get(season);
-  return { ...current, season, anyGames, ...(name ? { seasonName: name } : {}) };
+  const previousRows =
+    current.games === 0 && anyGames
+      ? computeSeasons(await rankedGames(db, leagueId), now).find((s) => s.key !== season)?.rows
+      : undefined;
+  return { ...current, season, anyGames, ...(name ? { seasonName: name } : {}), ...(previousRows ? { previousRows } : {}) };
 }
 
 async function seasonNames(db: Db, leagueId: string): Promise<Map<string, string>> {

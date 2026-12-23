@@ -654,12 +654,15 @@ describe.skipIf(!url)("liga w bazie", () => {
     );
     let r = await leagueRanking(db, me.league.id);
     expect(r).toMatchObject({ games: 0, rows: [], anyGames: true });
+    // Przed pierwszą grą sezonu kolejność rzucania bierze się z poprzedniego.
+    expect(r.previousRows?.map((x) => x.name)).toEqual(["Ala", "Ela", "Ola"]);
 
     const now = Array.from({ length: 12 }, (_, i) => `sez-n${i}`);
     for (const id of now)
       await saveC(db, me, { id, target: 101, players: [ola.id, me.member.id, ela.id], turns: [101, 50, 101].map((s) => ({ scored: s })) });
     r = await leagueRanking(db, me.league.id);
     expect(r.games).toBe(12); // wszystkie gry sezonu, nie tylko 10 ostatnich
+    expect(r.previousRows).toBeUndefined();
     expect(r.rows.map((x) => [x.name, x.games, x.wins])).toEqual([
       ["Ola", 12, 12],
       ["Ela", 12, 0],

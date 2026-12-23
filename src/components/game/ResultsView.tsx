@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { useLeague, useOrderMode, useRankingRows } from "@/components/league/LeagueProvider";
+import { useLeague, useOrderMode, useOrderRows } from "@/components/league/LeagueProvider";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { api } from "@/lib/api";
 import { enoughPlayers, formatDuration, gameDuration, rematch, standings, undoLastTurn } from "@/lib/game/engine";
@@ -54,13 +54,13 @@ export function ResultsView({
   const duration = gameDuration(game);
   const canRematch = enoughPlayers(game.players.length);
   const orderMode = useOrderMode();
-  const rankingRows = useRankingRows();
+  const orderRows = useOrderRows();
 
   // Rewanż: w kolejności „dowolnej” zaczyna następny gracz; wg rankingu – kolejność z rankingu po tej grze.
   function startRematch() {
     const next = rematch(game);
     if (orderMode !== "manual") {
-      const order = orderPlayers(next.players.map((p) => p.id), rankingRows, orderMode);
+      const order = orderPlayers(next.players.map((p) => p.id), orderRows, orderMode);
       next.players = order.map((id) => next.players.find((p) => p.id === id)!);
     }
     onChange({ ...next, waiting: true });

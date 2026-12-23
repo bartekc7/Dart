@@ -6,7 +6,7 @@ import { AppHeader } from "@/components/ui/AppHeader";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { DuelIcon } from "@/components/ui/DuelIcon";
 import { PlayerDot } from "@/components/ui/PlayerDot";
-import { useOrderMode, usePlayerColors, usePlayerIcons, useRankingRows } from "@/components/league/LeagueProvider";
+import { useOrderMode, useOrderRows, usePlayerColors, usePlayerIcons } from "@/components/league/LeagueProvider";
 import { createGame, DEFAULT_TARGET, enoughPlayers, MIN_PLAYERS } from "@/lib/game/engine";
 import { orderPlayers, type OrderMode } from "@/lib/game/order";
 import { useLastPlayerIds } from "@/lib/game/storage";
@@ -49,10 +49,10 @@ export function SetupView({
   const iconOf = usePlayerIcons();
   const fallback = lastIds?.filter((id) => byId.has(id)) ?? [];
   const orderMode = useOrderMode();
-  const rankingRows = useRankingRows();
+  const orderRows = useOrderRows();
   // „Jak w F1” / „Od najsłabszych”: kolejność zawsze wynika z rankingu, bez strzałek i losowania.
   const byRanking = orderMode !== "manual";
-  const ids = orderPlayers((edited ?? (fallback.length ? fallback : [myId])).filter((id) => byId.has(id)), rankingRows, orderMode);
+  const ids = orderPlayers((edited ?? (fallback.length ? fallback : [myId])).filter((id) => byId.has(id)), orderRows, orderMode);
   const setIds = (n: string[]) => setEdited(n);
   const players = ids.map((id) => byId.get(id)!);
   const others = members.filter((m) => !ids.includes(m.id));

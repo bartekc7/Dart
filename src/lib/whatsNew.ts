@@ -10,13 +10,24 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
-    id: "2026-12-23",
+    id: "2026-12-23-2",
     date: "23 grudnia",
     items: [
       {
         icon: "📶",
         title: "Wynik nie przepadnie bez zasięgu",
         text: "Gdy na koniec gry zabraknie internetu, telefon zapamięta wynik i sam go zapisze, gdy wróci zasięg. Można od razu zacząć rewanż albo zamknąć aplikację.",
+      },
+    ],
+  },
+  {
+    id: "2026-12-23",
+    date: "23 grudnia",
+    items: [
+      {
+        icon: "🎯",
+        title: "Kolejność na początku sezonu",
+        text: "Gdy rusza nowy sezon i ranking jest jeszcze pusty, kolejność rzucania w pierwszej grze ustawia się według rankingu z poprzedniego sezonu. Od następnej gry liczy się już nowy ranking.",
       },
     ],
   },
