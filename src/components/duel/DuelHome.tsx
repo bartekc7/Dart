@@ -45,10 +45,10 @@ export function DuelBanner() {
   return null;
 }
 
-/** Wejście do gier 1 na 1 (obok treningu). */
-export function DuelButton({ className = "" }: { className?: string }) {
+/** Wejście do gier 1 na 1 dla gościa bez ligi (w lidze jest w „Nowa gra”). */
+export function DuelButton() {
   return (
-    <ButtonLink href="/1na1" variant="secondary" className={`min-h-12 text-base ${className}`}>
+    <ButtonLink href="/1na1" variant="secondary" className="min-h-12 text-base">
       <DuelIcon /> 1 na 1
     </ButtonLink>
   );
