@@ -6,10 +6,13 @@ import { usePlayerColors, usePlayerIcons } from "@/components/league/LeagueProvi
 import { formatRecord, recordLabel, summarizeEvents } from "@/lib/game/records";
 import { PlayerDot } from "@/components/ui/PlayerDot";
 import { finishTime, formatDuration, playerStats, standings } from "@/lib/game/engine";
+import { countsDown } from "@/lib/game/modes";
+import { isTeamGame } from "@/lib/game/teams";
+import { TeamStandings } from "./TeamParts";
 import { isSniper, sniperOf } from "@/lib/game/sniper";
 import type { GameState } from "@/lib/game/types";
 
-const MEDALS = ["🥇", "🥈", "🥉"];
+export const MEDALS = ["🥇", "🥈", "🥉"];
 
 export function seriesWord(n: number) {
   if (n === 1) return "seria";
@@ -25,6 +28,7 @@ export function FinalStandings({ game, myId }: { game: GameState; myId?: string 
   const iconOf = usePlayerIcons();
   const events = useGameRecords(game);
   const records = events ? summarizeEvents(events) : [];
+  if (isTeamGame(game)) return <TeamStandings game={game} myId={myId} />;
   const sniper = isSniper(game) ? sniperOf(game) : null;
   return (
     <ol className="flex flex-col gap-2" aria-label="Klasyfikacja">
@@ -94,7 +98,7 @@ export function GameStats({ game: played }: { game: GameState }) {
   const tiles = [
     { label: "Najlepsza seria", value: String(best?.best ?? 0), note: best?.best ? best.name : "–" },
     { label: "Śr. na serię", value: fmt(series ? points / series : 0), note: "wszyscy" },
-    { label: "Serie", value: String(series), note: game.mode ? "wszyscy" : busts ? `${busts} za dużo` : "bez przekroczeń" },
+    { label: "Serie", value: String(series), note: !countsDown(game.mode) ? "wszyscy" : busts ? `${busts} za dużo` : "bez przekroczeń" },
   ];
 
   return (

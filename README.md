@@ -48,6 +48,7 @@ pokazuje klasyfikację, a start ranking i „Twoje ostatnie gry”.
 - **1 na 1** (`/1na1`): pojedynki poza ligą, każdy wpisuje rzuty na swoim telefonie. Osobne statystyki, bez wpływu na ranking.
 - **Killer i Przetrwanie** (wybór na ekranie „Nowa gra”): gry na eliminację dla 3 i więcej osób. Osobne tabele (`mode_games`), widoczne w historii, bez wpływu na ranking i statystyki.
 - **Snajper** (tamże): 5, 7 albo 10 serii w wylosowane pole, to samo dla wszystkich. Pola wynikają z identyfikatora gry, więc nie są nigdzie zapisywane.
+- **Wojna drużyn** (tamże): od 4 osób, parzyście. Wylosowane drużyny schodzą wspólnie do zera z 201–501. Składy są w `mode_games.teams`, wynik poza rankingiem.
 - **Trening solo** (`/trening`): swobodny, Celowanie, Dookoła tarczy, Kończenie. Wyniki widzi tylko gracz.
 - **Sezony, statystyki i historia** (`/sezony`, `/statystyki`, `/historia`), karta gracza z formą i osiągnięciami (`/gracz/[id]`).
 - **Panel admina** (`/admin`): rejestr zdarzeń, błędy i nieaktywne ligi. Wymaga zmiennej `ADMIN_KEY` (co najmniej 12 znaków), wejście przez `/admin?zaloguj`.

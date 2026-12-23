@@ -1,7 +1,8 @@
 import { eliminationOf, isElimination } from "./elimination";
-import type { GameMode } from "./modes";
+import { countsDown, type GameMode } from "./modes";
 import { isSniper, isSniperSeries, sniperOf, sniperPoints } from "./sniper";
-import type { GameState, Placement, Player, PlayerId, Turn } from "./types";
+import { areTeams, isTeamGame, rotateTeams, TEAM_TARGETS, teamOf, throwOrder } from "./teams";
+import type { GameState, Placement, Player, PlayerId, Team, Turn } from "./types";
 
 export const MAX_SCORE_PER_TURN = 180;
 export const DEFAULT_TARGET = 101;
@@ -39,10 +40,19 @@ export function createGame(players: Player[], target: number = DEFAULT_TARGET): 
 }
 
 /** Gra spoza rankingu (Killer, Przetrwanie, Snajper): bez celu punktowego, w Snajperze z liczbą serii. */
-export function createModeGame(players: Player[], mode: GameMode, series = 0): GameState {
+export function createModeGame(players: Player[], mode: Exclude<GameMode, "teams">, series = 0): GameState {
   if (!enoughPlayers(players.length)) throw new Error(`Ta gra jest od ${MIN_PLAYERS} graczy.`);
   if (mode === "sniper" && !isSniperSeries(series)) throw new Error("Wybierz liczbę serii.");
   return { id: newId(), mode, settings: { target: mode === "sniper" ? series : 0 }, players, turns: [] };
+}
+
+/** Wojna drużyn: kolejność rzucania wynika z drużyn. */
+export function createTeamGame(players: Player[], teams: Team[], target: number): GameState {
+  if (!TEAM_TARGETS.includes(target)) throw new Error("Wybierz, z ilu punktów schodzą drużyny.");
+  const byId = new Map(players.map((p) => [p.id, p]));
+  const order = throwOrder(teams).flatMap((id) => byId.get(id) ?? []);
+  if (order.length !== players.length || !areTeams(teams, order)) throw new Error("Drużyny muszą być równe.");
+  return { id: newId(), mode: "teams", settings: { target }, teams, players: order, turns: [] };
 }
 
 /** Punkty zdobyte przez gracza (serie z przekroczeniem się nie liczą). */
@@ -52,23 +62,31 @@ export function scoreOf(state: GameState, playerId: PlayerId): number {
     .reduce((sum, t) => sum + t.scored, 0);
 }
 
-/** Ile graczowi zostało do równego celu. */
+/** Ile graczowi (w Wojnie drużyn jego drużynie) zostało do równego celu. */
 export function remainingFor(state: GameState, playerId: PlayerId): number {
-  return state.settings.target - scoreOf(state, playerId);
+  const scorers = teamOf(state, playerId)?.players ?? [playerId];
+  return state.settings.target - scorers.reduce((sum, id) => sum + scoreOf(state, id), 0);
 }
 
-/** Gracze, którzy trafili równo w cel, w kolejności kończenia (poza zwykłą grą nikt). */
+/** Gracze, którzy trafili równo w cel, w kolejności kończenia. W Wojnie drużyn cała drużyna naraz, w pozostałych rodzajach gier nikt. */
 export function finishOrder(state: GameState): PlayerId[] {
-  if (state.mode) return [];
+  if (!countsDown(state.mode)) return [];
   const order: PlayerId[] = [];
-  const scored = new Map<PlayerId, number>();
+  // Klucz: drużyna albo sam gracz.
+  const scored = new Map<Team | PlayerId, number>();
   for (const t of state.turns) {
     if (t.bust) continue;
-    const total = (scored.get(t.playerId) ?? 0) + t.scored;
-    scored.set(t.playerId, total);
-    if (total === state.settings.target) order.push(t.playerId);
+    const team = teamOf(state, t.playerId);
+    const total = (scored.get(team ?? t.playerId) ?? 0) + t.scored;
+    scored.set(team ?? t.playerId, total);
+    if (total === state.settings.target) order.push(...(team?.players ?? [t.playerId]));
   }
   return order;
+}
+
+/** Ilu graczy dzieli jedno miejsce: skład drużyny, a bez drużyn jeden. */
+function teamSize(state: GameState): number {
+  return state.teams?.[0]?.players.length ?? 1;
 }
 
 /** Miejsce gracza (1, 2, …) albo null, jeśli jeszcze gra. */
@@ -76,7 +94,7 @@ export function placeOf(state: GameState, playerId: PlayerId): number | null {
   if (isElimination(state)) return eliminationOf(state).places.get(playerId) ?? null;
   if (isSniper(state)) return sniperOf(state).places.get(playerId) ?? null;
   const i = finishOrder(state).indexOf(playerId);
-  return i === -1 ? null : i + 1;
+  return i === -1 ? null : Math.floor(i / teamSize(state)) + 1;
 }
 
 /** Gracze, którzy jeszcze rzucają, w kolejności rzucania. */
@@ -90,7 +108,7 @@ export function isGameOver(state: GameState): boolean {
   if (isSniper(state)) return sniperOf(state).current === null;
   if (state.endedEarly) return true;
   const active = activePlayers(state).length;
-  return state.players.length === 1 ? active === 0 : active <= 1;
+  return state.players.length === 1 ? active === 0 : active <= teamSize(state);
 }
 
 /** Gracz, który rzuca teraz (null po zakończeniu gry). */
@@ -177,7 +195,7 @@ export function applyTurn(
   const turn: Turn = {
     playerId: player.id,
     scored: score,
-    bust: !state.mode && score > remainingFor(state, player.id),
+    bust: countsDown(state.mode) && score > remainingFor(state, player.id),
     ...(darts ? { darts: [...darts] } : {}),
     // Pola zapisujemy tylko, gdy zgadzają się z punktami rzutek (inaczej je pomijamy).
     ...(darts && fields && fields.length === darts.length && (isSniper(state) || fields.every((f, i) => fieldValue(f) === darts[i]))
@@ -242,6 +260,16 @@ export function lastTurnOf(state: GameState, playerId: PlayerId): Turn | null {
   return null;
 }
 
+function teamIndex(state: GameState, playerId: PlayerId): number {
+  return state.teams?.findIndex((t) => t.players.includes(playerId)) ?? 0;
+}
+
+/** Kto wygrał: gracz albo nazwa drużyny. */
+export function winnerName(state: GameState): string {
+  const first = standings(state)[0]?.player;
+  return first ? (teamOf(state, first.id)?.name ?? first.name) : "";
+}
+
 /**
  * Klasyfikacja: najpierw ukończeni w kolejności kończenia,
  * potem pozostali od najmniejszej liczby punktów do końca.
@@ -278,10 +306,11 @@ export function standings(state: GameState): Placement[] {
   const finished = order.map((id) => byId.get(id)!);
   const rest = state.players
     .filter((p) => !order.includes(p.id))
-    .sort((a, b) => remainingFor(state, a.id) - remainingFor(state, b.id));
+    // Remis drużyn (gra zakończona wcześniej): wyżej ta, która rzuca wcześniej; skład zawsze razem.
+    .sort((a, b) => remainingFor(state, a.id) - remainingFor(state, b.id) || teamIndex(state, a.id) - teamIndex(state, b.id));
   return [...finished, ...rest].map((player, i) => ({
     player,
-    place: i + 1,
+    place: Math.floor(i / teamSize(state)) + 1,
     rounds: rounds(player.id),
     remaining: remainingFor(state, player.id),
     finished: i < finished.length,
@@ -293,9 +322,10 @@ export function standings(state: GameState): Placement[] {
  * (pierwszy przechodzi na koniec), żeby nie zaczynał zawsze ten sam.
  */
 export function rematch(state: GameState): GameState {
+  if (isTeamGame(state)) return createTeamGame(state.players, rotateTeams(state.teams), state.settings.target);
   const [first, ...rest] = state.players;
   const players = first ? [...rest, first] : [];
-  return state.mode ? createModeGame(players, state.mode, state.settings.target) : createGame(players, state.settings.target);
+  return state.mode && state.mode !== "teams" ? createModeGame(players, state.mode, state.settings.target) : createGame(players, state.settings.target);
 }
 
 /** Czy zapisany stan pasuje do obecnego formatu (stare zapisy pomijamy). */
@@ -462,10 +492,11 @@ export function gameDuration(state: GameState): number | null {
 
 /** Kiedy gracz trafił równo (ms) albo null, gdy jeszcze gra lub brak czasu. */
 export function finishedAt(state: GameState, playerId: PlayerId): number | null {
-  if (state.mode) return null;
+  if (!countsDown(state.mode)) return null;
+  const scorers = teamOf(state, playerId)?.players ?? [playerId];
   let total = 0;
   for (const t of state.turns) {
-    if (t.playerId !== playerId || t.bust) continue;
+    if (!scorers.includes(t.playerId) || t.bust) continue;
     total += t.scored;
     if (total === state.settings.target) return t.at ?? null;
   }

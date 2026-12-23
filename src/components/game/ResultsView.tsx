@@ -4,7 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { useLeague, useOrderMode, useOrderRows } from "@/components/league/LeagueProvider";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { api } from "@/lib/api";
-import { enoughPlayers, formatDuration, gameDuration, rematch, standings, undoLastTurn } from "@/lib/game/engine";
+import { enoughPlayers, formatDuration, gameDuration, rematch, undoLastTurn, winnerName } from "@/lib/game/engine";
 import { orderPlayers } from "@/lib/game/order";
 import { pendingGames, type SaveState } from "@/lib/game/pending";
 import { gameTitle } from "@/lib/game/modes";
@@ -50,8 +50,6 @@ export function ResultsView({
     }
   }
 
-  const table = standings(game);
-  const winner = table[0];
   const duration = gameDuration(game);
   const canRematch = enoughPlayers(game.players.length);
   const orderMode = useOrderMode();
@@ -60,7 +58,7 @@ export function ResultsView({
   // Rewanż: w kolejności „dowolnej” zaczyna następny gracz; wg rankingu – kolejność z rankingu po tej grze.
   function startRematch() {
     const next = rematch(game);
-    if (orderMode !== "manual") {
+    if (orderMode !== "manual" && !next.teams) {
       const order = orderPlayers(next.players.map((p) => p.id), orderRows, orderMode);
       next.players = order.map((id) => next.players.find((p) => p.id === id)!);
     }
@@ -71,7 +69,7 @@ export function ResultsView({
     <main className="flex flex-1 flex-col gap-4">
       <Snowfall />
       <section className="flex flex-col items-center pt-2 text-center">
-        <h1 className="text-3xl font-bold">🏆 {winner.player.name} wygrywa!</h1>
+        <h1 className="text-3xl font-bold">🏆 {game.teams ? `Wygrywa: ${winnerName(game)}` : `${winnerName(game)} wygrywa!`}</h1>
         <p className="mt-1 text-muted">
           {gameTitle(game.mode, game.settings.target)}
           {duration !== null && <> · ⏱ czas gry {formatDuration(duration)}</>}

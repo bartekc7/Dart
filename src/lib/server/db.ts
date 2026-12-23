@@ -260,8 +260,10 @@ create table if not exists mode_results (
   primary key (game_id, member_id)
 );
 create index if not exists mode_results_member on mode_results (member_id);
--- Snajper: liczba serii (w grach na eliminację 0).
+-- Snajper: liczba serii; Wojna drużyn: cel punktowy (w grach na eliminację 0).
 alter table mode_games add column if not exists target integer not null default 0;
+-- Wojna drużyn: nazwy, kolory i składy drużyn.
+alter table mode_games add column if not exists teams jsonb;
 -- Wersja schematu: gdy się zgadza, przy starcie nie trzeba nic zakładać ani naprawiać.
 create table if not exists schema_meta (
   key text primary key,

@@ -91,6 +91,21 @@ describe.skipIf(!url)("gry na eliminację w bazie", () => {
     await deleteGame(db, me, "sn1");
   });
 
+  it("Wojna drużyn: miejsce drużyny dla całego składu, drużyny w historii, serwer pilnuje składów", async () => {
+    const four = [...ids, (await addMember(db, me, "Zosia")).id];
+    const teams = [{ name: " Orły ", color: "#16a34a", players: [four[0], four[2]] }, { name: "", color: "#dc2626", players: [four[1], four[3]] }];
+    const game = { id: "tm1", mode: "teams", target: 201, teams, players: four, turns: turns(180, 100, 21) };
+    await expect(saveC(db, me, { ...game, players: [four[0], four[2], four[1], four[3]] })).rejects.toThrow(/równe/);
+    await expect(saveC(db, me, { ...game, teams: undefined })).rejects.toThrow(/równe/);
+    await expect(saveC(db, me, { ...game, target: 101 })).rejects.toThrow(/Niepełne dane/);
+    await saveC(db, me, game);
+    const [g] = await leagueGames(db, me.league.id);
+    expect(g).toMatchObject({ id: "tm1", target: 201, teams: [{ ...teams[0], name: "Orły" }, { ...teams[1], name: "Czerwoni" }] });
+    expect(Object.fromEntries(g.results.map((r) => [r.name, r.place]))).toEqual({ Ola: 1, Marek: 1, Kuba: 2, Zosia: 2 });
+    expect((await recentGamesOf(db, ids[1]))[0]).toMatchObject({ mode: "teams", place: 2, players: 2 });
+    await deleteGame(db, me, "tm1");
+  });
+
   it("sama gra na eliminację liczy się jako aktywność ligi", async () => {
     await db.query("delete from games; delete from live_games; update leagues set created_at = now() - interval '90 days'");
     expect(await adminInactiveLeagues(db)).toEqual([]);

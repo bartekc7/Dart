@@ -1,7 +1,7 @@
 /** Gry na eliminację. */
 export type EliminationMode = "killer" | "survival";
 /** Rodzaje gier obok zwykłej gry „do równego”. Bez Reacta i bez bazy. */
-export type GameMode = EliminationMode | "sniper";
+export type GameMode = EliminationMode | "sniper" | "teams";
 
 export interface ModeInfo {
   name: string;
@@ -21,6 +21,10 @@ export const MODES: Record<GameMode, ModeInfo> = {
   sniper: {
     name: "Snajper",
     rules: "W każdej serii wszyscy celują w to samo wylosowane pole. Trafienie to 1 punkt, double 2, triple 3. Wygrywa najwięcej punktów.",
+  },
+  teams: {
+    name: "Wojna drużyn",
+    rules: "Drużyna schodzi wspólnie do zera, a gracze rzucają na zmianę. Seria za duża się nie liczy.",
   },
 };
 
@@ -43,8 +47,14 @@ export function isGameMode(v: unknown): v is GameMode {
   return typeof v === "string" && Object.hasOwn(MODES, v);
 }
 
-/** „Gra do 101”, „Killer” albo „Snajper, 5 serii” – nazwa gry na ekranach i w powiadomieniu. */
+/** Czy w tej grze schodzi się do równego zera (zwykła gra i Wojna drużyn). */
+export function countsDown(mode: GameMode | undefined): boolean {
+  return !mode || mode === "teams";
+}
+
+/** „Gra do 101”, „Killer”, „Snajper, 5 serii” albo „Wojna drużyn do 301” – nazwa gry na ekranach i w powiadomieniu. */
 export function gameTitle(mode: GameMode | undefined, target: number): string {
   if (!mode) return `Gra do ${target}`;
+  if (mode === "teams") return `${MODES.teams.name} do ${target}`;
   return mode === "sniper" ? `${MODES.sniper.name}, ${target} serii` : MODES[mode].name;
 }

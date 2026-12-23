@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-23-6",
+    date: "23 grudnia",
+    items: [
+      {
+        icon: "🛡️",
+        title: "Nowa gra: Wojna drużyn",
+        text: "Wybierzesz ją na górze ekranu „Nowa gra”, od 4 osób przy parzystej liczbie graczy. Aplikacja losuje drużyny, a nazwy możesz zmienić. Drużyna schodzi wspólnie do zera z 201, 301, 401 albo 501, a gracze rzucają na zmianę. Gra nie liczy się do rankingu, a wyniki są w historii.",
+      },
+    ],
+  },
+  {
     id: "2026-12-23-5",
     date: "23 grudnia",
     items: [

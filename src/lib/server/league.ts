@@ -2,7 +2,8 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { MAX_NAME } from "../names";
 import { isGameMode, type GameMode } from "../game/modes";
 import { isSniperSeries } from "../game/sniper";
-import { applyTurn, createGame, createModeGame, endGame, enoughPlayers, gameDuration, gameEnd, gameStart, isGameOver, MIN_PLAYERS, standings } from "../game/engine";
+import { areTeams, parseTeams, TEAM_TARGETS } from "../game/teams";
+import { applyTurn, createGame, createModeGame, createTeamGame, endGame, enoughPlayers, gameDuration, gameEnd, gameStart, isGameOver, MIN_PLAYERS, standings } from "../game/engine";
 import { computeForm, formGame, type FormGame, type PlayerForm } from "../game/form";
 import type { GameRecord, RankingRow } from "../game/history";
 import { computeSeasons, MAX_SEASON_NAME, seasonKey, seasonRanking, type SeasonSummary } from "../game/seasons";
@@ -473,8 +474,10 @@ async function requireMemberOfLeague(db: Db, leagueId: string, memberId: string)
 export interface GameInput {
   id?: unknown;
   target?: unknown;
-  /** Gra na eliminację („killer”, „survival”); brak = zwykła gra do `target`. */
+  /** Rodzaj gry spoza rankingu (zob. GameMode); brak = zwykła gra do `target`. */
   mode?: unknown;
+  /** Drużyny (tylko Wojna drużyn). */
+  teams?: unknown;
   players?: unknown;
   turns?: unknown;
   /** true = gra zakończona przyciskiem „Zakończ grę”. */
@@ -507,7 +510,7 @@ async function replayGame(db: Db, me: Me, input: GameInput): Promise<GameState> 
   const turns = Array.isArray(input.turns) ? (input.turns as Turn[]) : [];
   const mode = input.mode ?? null;
   if (mode !== null && !isGameMode(mode)) throw new UserError("Nieznany rodzaj gry. Odśwież aplikację.");
-  if (!id || (!mode && (!Number.isInteger(target) || target <= 0)) || (mode === "sniper" && !isSniperSeries(target)) || playerIds.length === 0)
+  if (!id || (!mode && (!Number.isInteger(target) || target <= 0)) || (mode === "sniper" && !isSniperSeries(target)) || (mode === "teams" && !TEAM_TARGETS.includes(target)) || playerIds.length === 0)
     throw new UserError("Niepełne dane gry.");
 
   const members = await listMembers(db, me.league.id);
@@ -518,7 +521,10 @@ async function replayGame(db: Db, me: Me, input: GameInput): Promise<GameState> 
   if (mode && !enoughPlayers(playerIds.length)) throw new UserError(TOO_FEW_PLAYERS);
   const players = playerIds.map((p) => ({ id: p, name: byId.get(p)!.name }));
   // Identyfikator od razu: w Snajperze wynikają z niego pola.
-  let state: GameState = { ...(mode ? createModeGame(players, mode, target) : createGame(players, target)), id };
+  const teams = mode === "teams" ? parseTeams(input.teams) : [];
+  if (mode === "teams" && !areTeams(teams, players)) throw new UserError("Drużyny muszą być równe.");
+  const fresh = mode === "teams" ? createTeamGame(players, teams, target) : mode ? createModeGame(players, mode, target) : createGame(players, target);
+  let state: GameState = { ...fresh, id };
   try {
     for (const t of turns) {
       const darts = Array.isArray(t?.darts) ? t.darts.map(Number) : undefined;
@@ -773,6 +779,7 @@ export interface MyGame {
   target: number;
   mode?: GameMode;
   place: number;
+  /** Ilu graczy (w Wojnie drużyn: ile drużyn). */
   players: number;
 }
 
@@ -784,7 +791,7 @@ export async function recentGamesOf(db: Db, memberId: string, limit = 5): Promis
       where r.member_id = $1
      union all
      select g.id, g.finished_at, g.target, g.mode, r.place,
-            (select count(*)::int from mode_results x where x.game_id = g.id)
+            coalesce(jsonb_array_length(g.teams), (select count(*)::int from mode_results x where x.game_id = g.id))
        from mode_results r join mode_games g on g.id = r.game_id
       where r.member_id = $1
       order by finished_at desc limit $2`,
@@ -810,7 +817,7 @@ export async function saveGame(db: Db, me: Me, input: GameInput): Promise<{ crea
   await requireEnoughPlayers(db, me, state);
   await requireConfirmed(db, me, state);
   const id = state.id!;
-  // Killer, Przetrwanie i Snajper mają osobne tabele – nie wchodzą do rankingu ani statystyk.
+  // Gry spoza rankingu (GameMode) mają osobne tabele – nie wchodzą do rankingu ani statystyk.
   const [table, results] = state.mode ? ["mode_games", "mode_results"] : ["games", "game_results"];
   if (!isGameOver(state)) throw new UserError("Gra nie jest zakończona.");
 
@@ -830,9 +837,9 @@ export async function saveGame(db: Db, me: Me, input: GameInput): Promise<{ crea
 
   await db.query(`delete from ${table} where id = $1`, [id]);
   await db.query(
-    `insert into ${table} (id, league_id, target, turns, created_by, started_at, ended_at, finished_at${state.mode ? ", mode" : ""})
-     values ($1, $2, $3, $4, $5, $6, $7, $8${state.mode ? ", $9" : ""})`,
-    [id, me.league.id, state.settings.target, JSON.stringify(state.turns), me.member.id, startedAt, endedAt, finishedAt, ...(state.mode ? [state.mode] : [])],
+    `insert into ${table} (id, league_id, target, turns, created_by, started_at, ended_at, finished_at${state.mode ? ", mode, teams" : ""})
+     values ($1, $2, $3, $4, $5, $6, $7, $8${state.mode ? ", $9, $10" : ""})`,
+    [id, me.league.id, state.settings.target, JSON.stringify(state.turns), me.member.id, startedAt, endedAt, finishedAt, ...(state.mode ? [state.mode, state.teams ? JSON.stringify(state.teams) : null] : [])],
   );
   for (const s of standings(state)) {
     await db.query(`insert into ${results} (game_id, member_id, place) values ($1, $2, $3)`, [
@@ -874,12 +881,12 @@ export async function leagueGames(db: Db, leagueId: string, limit = HISTORY_GAME
 }
 
 async function historyOf(db: Db, leagueId: string, limit: number, table: "games" | "mode_games"): Promise<GameRecord[]> {
-  const [kind, results] = table === "games" ? ["target, null as mode", "game_results"] : ["target, mode", "mode_results"];
+  const [kind, results] = table === "games" ? ["target, null as mode, null::jsonb as teams", "game_results"] : ["target, mode, teams", "mode_results"];
   const { rows } = await db.query(
     `with recent as (
        select id, ${kind}, finished_at, started_at, ended_at, turns from ${table} where league_id = $1
         order by finished_at desc limit $2)
-     select recent.id, recent.target, recent.mode, recent.finished_at, r.member_id, m.name, r.place,
+     select recent.id, recent.target, recent.mode, recent.teams, recent.finished_at, r.member_id, m.name, r.place,
             (extract(epoch from recent.ended_at - recent.started_at) * 1000)::bigint as duration_ms,
             (select sum((t->>'scored')::int) from jsonb_array_elements(recent.turns) with ordinality as x(t, n)
               where t->>'playerId' = r.member_id
@@ -896,6 +903,7 @@ async function historyOf(db: Db, leagueId: string, limit: number, table: "games"
       finishedAt: new Date(r.finished_at).toISOString(),
       target: r.target,
       ...(r.mode ? { mode: r.mode } : {}),
+      ...(r.teams ? { teams: r.teams } : {}),
       ...(r.duration_ms != null ? { durationMs: Number(r.duration_ms) } : {}),
       results: [],
     };
