@@ -3,7 +3,7 @@ import { MAX_NAME } from "../names";
 import { isGameMode, type GameMode } from "../game/modes";
 import { isSniperSeries } from "../game/sniper";
 import { areTeams, parseTeams, TEAM_TARGETS } from "../game/teams";
-import { applyTurn, createGame, createModeGame, createTeamGame, endGame, enoughPlayers, gameDuration, gameEnd, gameStart, isGameOver, MIN_PLAYERS, standings } from "../game/engine";
+import { applyTurn, createGame, createMatch, createModeGame, createTeamGame, endGame, enoughPlayers, gameDuration, gameEnd, gameStart, isGameOver, MIN_PLAYERS, standings } from "../game/engine";
 import { computeForm, formGame, type FormGame, type PlayerForm } from "../game/form";
 import type { GameRecord, RankingRow } from "../game/history";
 import { computeSeasons, MAX_SEASON_NAME, seasonKey, seasonRanking, type SeasonSummary } from "../game/seasons";
@@ -14,6 +14,7 @@ import { computeRecords, type RecordsState } from "../game/records";
 import { ORDER_MODES, toOrderMode, type OrderMode } from "../game/order";
 import type { EntryMode, GameState, Turn } from "../game/types";
 import type { Db } from "./db";
+import { closeIfFinished, parseMatchRef, reopenForUndo, requireMatch } from "./tournaments";
 import { defaultLook, lookKey, parseLook, type Look, type LookKey } from "../looks";
 
 /** Błąd, który pokazujemy użytkownikowi wprost (z kodem HTTP). */
@@ -90,7 +91,7 @@ export function cleanName(raw: unknown, max = MAX_NAME): string {
   return name;
 }
 
-function isUniqueViolation(e: unknown) {
+export function isUniqueViolation(e: unknown) {
   return (e as { code?: string })?.code === "23505";
 }
 
@@ -431,7 +432,7 @@ export async function removeMember(db: Db, me: Me, memberId: string) {
   requireOrganizer(me);
   if (memberId === me.member.id) throw new UserError("Nie możesz usunąć siebie.");
   await requireMemberOfLeague(db, me.league.id, memberId);
-  const { rowCount } = await db.query("select 1 from game_results where member_id = $1 union all select 1 from mode_results where member_id = $1 limit 1", [memberId]);
+  const { rowCount } = await db.query("select 1 from game_results where member_id = $1 union all select 1 from mode_results where member_id = $1 union all select 1 from tournaments where league_id = $2 and players ? $1 limit 1", [memberId, me.league.id]);
   if (rowCount) {
     // Gracz z grami: tylko dezaktywacja, żeby ranking i historia zostały bez zmian.
     await db.query("update members set active = false, is_organizer = false where id = $1", [memberId]);
@@ -456,6 +457,7 @@ export async function clearLeague(db: Db, me: Me, mode: unknown, confirmName: un
     throw new UserError("Wpisz dokładnie nazwę ligi, żeby potwierdzić.");
   await db.query("delete from games where league_id = $1", [me.league.id]);
   await db.query("delete from mode_games where league_id = $1", [me.league.id]);
+  await db.query("delete from tournaments where league_id = $1", [me.league.id]);
   await db.query("delete from live_games where league_id = $1", [me.league.id]);
   // Usunięci gracze byli trzymani tylko dla swoich gier, a tych już nie ma.
   await db.query("delete from members where league_id = $1 and not active", [me.league.id]);
@@ -478,6 +480,8 @@ export interface GameInput {
   mode?: unknown;
   /** Drużyny (tylko Wojna drużyn). */
   teams?: unknown;
+  /** Mecz turniejowy: turniej i numer meczu. */
+  tournament?: unknown;
   players?: unknown;
   turns?: unknown;
   /** true = gra zakończona przyciskiem „Zakończ grę”. */
@@ -510,7 +514,7 @@ async function replayGame(db: Db, me: Me, input: GameInput): Promise<GameState> 
   const turns = Array.isArray(input.turns) ? (input.turns as Turn[]) : [];
   const mode = input.mode ?? null;
   if (mode !== null && !isGameMode(mode)) throw new UserError("Nieznany rodzaj gry. Odśwież aplikację.");
-  if (!id || (!mode && (!Number.isInteger(target) || target <= 0)) || (mode === "sniper" && !isSniperSeries(target)) || (mode === "teams" && !TEAM_TARGETS.includes(target)) || playerIds.length === 0)
+  if (!id || ((!mode || mode === "match") && (!Number.isInteger(target) || target <= 0)) || (mode === "sniper" && !isSniperSeries(target)) || (mode === "teams" && !TEAM_TARGETS.includes(target)) || playerIds.length === 0)
     throw new UserError("Niepełne dane gry.");
 
   const members = await listMembers(db, me.league.id);
@@ -518,12 +522,20 @@ async function replayGame(db: Db, me: Me, input: GameInput): Promise<GameState> 
   if (!playerIds.every((p) => byId.has(p))) throw new UserError("W grze jest gracz spoza ligi.");
   if (new Set(playerIds).size !== playerIds.length) throw new UserError("Gracz powtarza się w grze.");
 
-  if (mode && !enoughPlayers(playerIds.length)) throw new UserError(TOO_FEW_PLAYERS);
+  const matchRef = mode === "match" ? parseMatchRef(input.tournament) : null;
+  if (mode === "match" && (!matchRef || playerIds.length !== 2)) throw new UserError("Niepełne dane meczu.");
+  if (mode && !matchRef && !enoughPlayers(playerIds.length)) throw new UserError(TOO_FEW_PLAYERS);
   const players = playerIds.map((p) => ({ id: p, name: byId.get(p)!.name }));
   // Identyfikator od razu: w Snajperze wynikają z niego pola.
   const teams = mode === "teams" ? parseTeams(input.teams) : [];
   if (mode === "teams" && !areTeams(teams, players)) throw new UserError("Drużyny muszą być równe.");
-  const fresh = mode === "teams" ? createTeamGame(players, teams, target) : mode ? createModeGame(players, mode, target) : createGame(players, target);
+  const fresh = matchRef
+    ? createMatch(players, target, matchRef)
+    : mode === "teams"
+      ? createTeamGame(players, teams, target)
+      : mode && mode !== "match"
+        ? createModeGame(players, mode, target)
+        : createGame(players, target);
   let state: GameState = { ...fresh, id };
   try {
     for (const t of turns) {
@@ -536,6 +548,7 @@ async function replayGame(db: Db, me: Me, input: GameInput): Promise<GameState> 
   } catch {
     throw new UserError("Nieprawidłowe serie w grze.");
   }
+  if (matchRef) await requireMatch(db, me, state);
   return state;
 }
 
@@ -547,7 +560,8 @@ export const TOO_FEW_PLAYERS = `Gra ligowa jest od ${MIN_PLAYERS} graczy. Sam za
  * dokończyć, poprawić i zapisać – nie psujemy rozgrywek ani historii.
  */
 async function requireEnoughPlayers(db: Db, me: Me, state: GameState) {
-  if (enoughPlayers(state.players.length)) return;
+  // Mecz turniejowy grają dwie osoby (parę sprawdza requireMatch).
+  if (state.tournament || enoughPlayers(state.players.length)) return;
   const { rowCount } = await db.query(
     `select 1 from live_games where id = $1 and league_id = $2 and lobby is null
      union all
@@ -578,7 +592,7 @@ export const NOT_CONFIRMED = "Nie wszyscy gracze potwierdzili udział w tej grze
 /** Jak długo wisi zaproszenie, na które nikt nie odpowiada (potem gra znika). */
 const LOBBY_STALE = "30 minutes";
 
-async function lobbyFor(db: Db, me: Me, ids: string[]): Promise<Lobby> {
+export async function lobbyFor(db: Db, me: Me, ids: string[]): Promise<Lobby> {
   const others = ids.filter((id) => id !== me.member.id);
   const { rows } = await db.query("select distinct member_id from devices where member_id = any($1::text[])", [others]);
   const withPhone = new Set(rows.map((r) => r.member_id as string));
@@ -682,7 +696,8 @@ export async function publishLiveGame(db: Db, me: Me, input: GameInput & { rev?:
   const lobby = (cur[0]?.lobby ?? null) as Lobby | null;
   // Nowy skład (gra bez serii): zaproszenia liczymy od nowa, potwierdzenia obecnych zostają.
   let nextLobby: Lobby | null = null;
-  if (!known || lobby) {
+  // Udział w turnieju gracze potwierdzili raz, na jego początku.
+  if (!state.tournament && (!known || lobby)) {
     if (state.turns.length === 0) {
       if (lobby && lobby.by !== me.member.id) throw new UserError("Skład gry zmienia tylko osoba, która ją zaczęła.", 403);
       if (!enoughPlayers(ids.length)) throw new UserError(TOO_FEW_PLAYERS);
@@ -722,6 +737,7 @@ export async function publishLiveGame(db: Db, me: Me, input: GameInput & { rev?:
  * i ponownego zapisu już zapisanej gry, np. po poprawce).
  */
 async function requireConfirmed(db: Db, me: Me, state: GameState) {
+  if (state.tournament) return;
   const { rows } = await db.query(
     `select true as saved, null::jsonb as lobby, false as cancelled from games where id = $1 and league_id = $2
      union all
@@ -793,7 +809,7 @@ export async function recentGamesOf(db: Db, memberId: string, limit = 5): Promis
      select g.id, g.finished_at, g.target, g.mode, r.place,
             coalesce(jsonb_array_length(g.teams), (select count(*)::int from mode_results x where x.game_id = g.id))
        from mode_results r join mode_games g on g.id = r.game_id
-      where r.member_id = $1
+      where r.member_id = $1 and g.tournament_id is null
       order by finished_at desc limit $2`,
     [memberId, limit],
   );
@@ -835,12 +851,19 @@ export async function saveGame(db: Db, me: Me, input: GameInput): Promise<{ crea
   const finishedAt: Date =
     rows[0]?.finished_at ?? new Date(Date.now() - (ago > 0 && ago <= MAX_FINISHED_AGO_MS ? ago : 0));
 
+  const extra = state.mode ? [state.mode, state.teams ? JSON.stringify(state.teams) : null, state.tournament?.id ?? null, state.tournament?.no ?? null] : [];
   await db.query(`delete from ${table} where id = $1`, [id]);
-  await db.query(
-    `insert into ${table} (id, league_id, target, turns, created_by, started_at, ended_at, finished_at${state.mode ? ", mode, teams" : ""})
-     values ($1, $2, $3, $4, $5, $6, $7, $8${state.mode ? ", $9, $10" : ""})`,
-    [id, me.league.id, state.settings.target, JSON.stringify(state.turns), me.member.id, startedAt, endedAt, finishedAt, ...(state.mode ? [state.mode, state.teams ? JSON.stringify(state.teams) : null] : [])],
-  );
+  try {
+    await db.query(
+      `insert into ${table} (id, league_id, target, turns, created_by, started_at, ended_at, finished_at${state.mode ? ", mode, teams, tournament_id, match_no" : ""})
+       values ($1, $2, $3, $4, $5, $6, $7, $8${state.mode ? ", $9, $10, $11, $12" : ""})`,
+      [id, me.league.id, state.settings.target, JSON.stringify(state.turns), me.member.id, startedAt, endedAt, finishedAt, ...extra],
+    );
+  } catch (e) {
+    // Dwa telefony zapisały ten sam mecz w tej samej chwili.
+    if (state.tournament && isUniqueViolation(e)) throw new UserError("Ten mecz już rozegrano.", 409);
+    throw e;
+  }
   for (const s of standings(state)) {
     await db.query(`insert into ${results} (game_id, member_id, place) values ($1, $2, $3)`, [
       id,
@@ -848,6 +871,7 @@ export async function saveGame(db: Db, me: Me, input: GameInput): Promise<{ crea
       s.place,
     ]);
   }
+  if (state.tournament) await closeIfFinished(db, state.tournament.id);
   // Końcówka gry bez zasięgu nie doszła do podglądu – bez tego u innych dalej „trwa gra”.
   await db.query(
     "update live_games set finished = true, state = $3, updated_at = now() where id = $1 and league_id = $2 and not finished",
@@ -861,20 +885,21 @@ export async function saveGame(db: Db, me: Me, input: GameInput): Promise<{ crea
  * telefon, który ją zapisał (cofnięcie ostatniej serii na ekranie wyników).
  */
 export async function deleteGame(db: Db, me: Me, id: string) {
-  const { rows } = await db.query("select created_by from games where id = $1 and league_id = $2 union all select created_by from mode_games where id = $1 and league_id = $2", [
+  const { rows } = await db.query("select created_by, null as tournament_id, null::int as match_no from games where id = $1 and league_id = $2 union all select created_by, tournament_id, match_no from mode_games where id = $1 and league_id = $2", [
     id,
     me.league.id,
   ]);
   if (!rows[0]) return;
   if (!me.member.isOrganizer && rows[0].created_by !== me.member.id)
     throw new UserError("Grę może usunąć tylko organizator albo osoba, która ją zapisała.", 403);
+  if (rows[0].tournament_id) await reopenForUndo(db, me.league.id, rows[0].tournament_id, rows[0].match_no);
   await db.query("delete from games where id = $1 and league_id = $2", [id, me.league.id]);
   await db.query("delete from mode_games where id = $1 and league_id = $2", [id, me.league.id]);
 }
 
 export const HISTORY_GAMES = 50;
 
-/** Historia gier ligi (od najnowszej) z miejscami graczy: zwykłe i pozostałe rodzaje. */
+/** Historia gier ligi (od najnowszej) z miejscami graczy: zwykłe i pozostałe rodzaje, bez meczów turniejowych (zob. tournamentHistory). */
 export async function leagueGames(db: Db, leagueId: string, limit = HISTORY_GAMES): Promise<GameRecord[]> {
   const all = [...(await historyOf(db, leagueId, limit, "games")), ...(await historyOf(db, leagueId, limit, "mode_games"))];
   return all.sort((a, b) => b.finishedAt.localeCompare(a.finishedAt)).slice(0, limit);
@@ -884,7 +909,7 @@ async function historyOf(db: Db, leagueId: string, limit: number, table: "games"
   const [kind, results] = table === "games" ? ["target, null as mode, null::jsonb as teams", "game_results"] : ["target, mode, teams", "mode_results"];
   const { rows } = await db.query(
     `with recent as (
-       select id, ${kind}, finished_at, started_at, ended_at, turns from ${table} where league_id = $1
+       select id, ${kind}, finished_at, started_at, ended_at, turns from ${table} where league_id = $1${table === "mode_games" ? " and tournament_id is null" : ""}
         order by finished_at desc limit $2)
      select recent.id, recent.target, recent.mode, recent.teams, recent.finished_at, r.member_id, m.name, r.place,
             (extract(epoch from recent.ended_at - recent.started_at) * 1000)::bigint as duration_ms,

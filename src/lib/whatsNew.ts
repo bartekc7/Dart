@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-23-8",
+    date: "23 grudnia",
+    items: [
+      {
+        icon: "🏆",
+        title: "Turniej z drabinką",
+        text: "Załóż go na ekranie „Nowa gra”, od 3 osób. Każdy raz potwierdza udział, a aplikacja losuje pary. Zwycięzca meczu przechodzi dalej, a przy nieparzystej liczbie jedna osoba dostaje Dziką Kartę i przechodzi bez meczu. Turniej można rozłożyć na kilka dni, bo najbliższy mecz czeka na ekranie głównym. Nie liczy się do rankingu, a miejsca są w historii gier.",
+      },
+    ],
+  },
+  {
     id: "2026-12-23-7",
     date: "23 grudnia",
     items: [

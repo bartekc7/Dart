@@ -264,6 +264,27 @@ create index if not exists mode_results_member on mode_results (member_id);
 alter table mode_games add column if not exists target integer not null default 0;
 -- Wojna drużyn: nazwy, kolory i składy drużyn.
 alter table mode_games add column if not exists teams jsonb;
+-- Turnieje. players: wybrani gracze, a od startu wylosowana kolejność, z której wynika cała drabinka.
+-- lobby: potwierdzanie udziału (jak w live_games). Mecze są w mode_games, więc nie trafiają do rankingu.
+create table if not exists tournaments (
+  id text primary key,
+  league_id text not null references leagues(id) on delete cascade,
+  target integer not null,
+  players jsonb not null,
+  lobby jsonb not null,
+  created_by text references members(id) on delete set null,
+  created_at timestamptz not null default now(),
+  started_at timestamptz,
+  finished_at timestamptz,
+  cancelled_at timestamptz
+);
+create index if not exists tournaments_league_finished on tournaments (league_id, finished_at desc);
+-- W lidze trwa jeden turniej naraz.
+create unique index if not exists tournaments_one_open on tournaments (league_id) where finished_at is null and cancelled_at is null;
+-- Mecz turnieju: który turniej i numer meczu w drabince. Jeden wynik na mecz.
+alter table mode_games add column if not exists tournament_id text references tournaments(id) on delete cascade;
+alter table mode_games add column if not exists match_no integer;
+create unique index if not exists mode_games_match on mode_games (tournament_id, match_no) where tournament_id is not null;
 -- Wersja schematu: gdy się zgadza, przy starcie nie trzeba nic zakładać ani naprawiać.
 create table if not exists schema_meta (
   key text primary key,

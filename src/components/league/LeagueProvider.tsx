@@ -10,6 +10,7 @@ import type { RankingRow } from "@/lib/game/history";
 import type { OrderMode } from "@/lib/game/order";
 import type { EntryMode } from "@/lib/game/types";
 import type { LeagueRanking, Me, Member, MyGame } from "@/lib/server/league";
+import type { Tournament } from "@/lib/server/tournaments";
 import { seasonKey } from "@/lib/game/seasons";
 
 export interface LeagueData {
@@ -19,13 +20,15 @@ export interface LeagueData {
   inactive: Member[];
   ranking: LeagueRanking;
   myGames: MyGame[];
+  /** Trwający turniej (także zbierający graczy). */
+  tournament: Tournament | null;
 }
 
 type State = LoadState<LeagueData>;
 
 const LeagueContext = createContext<{ state: State; opening: boolean; refresh: () => Promise<void> } | null>(null);
 
-const EMPTY: LeagueData = { me: null, members: [], inactive: [], ranking: { rows: [], games: 0, season: seasonKey(new Date()), anyGames: false }, myGames: [] };
+const EMPTY: LeagueData = { me: null, members: [], inactive: [], ranking: { rows: [], games: 0, season: seasonKey(new Date()), anyGames: false }, myGames: [], tournament: null };
 
 /** Co ile ponawiać wczytanie, gdy pokazujemy ostatnie znane dane. */
 const OFFLINE_RETRY_MS = 15_000;

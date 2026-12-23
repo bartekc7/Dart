@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createGame, createModeGame, createTeamGame } from "./engine";
+import { createGame, createMatch, createModeGame, createTeamGame } from "./engine";
 import { gameRules } from "./rules";
 import { drawTeams } from "./teams";
 
@@ -14,6 +14,7 @@ describe("zasady rozgrywki", () => {
     expect(gameRules(createModeGame(P, "killer")).rules.join(" ")).toContain("3 życiami");
     expect(gameRules(createModeGame(P, "survival")).title).toBe("Przetrwanie");
     expect(gameRules(createModeGame(P, "sniper", 7)).rules.join(" ")).toContain("Po 7 seriach");
+    expect(gameRules(createMatch(P.slice(0, 2), 201, { id: "t", no: 1 })).rules.join(" ")).toContain("201 punktami");
   });
 
   it("o dalszych miejscach w Wojnie drużyn mówią tylko przy 3 i więcej drużynach", () => {

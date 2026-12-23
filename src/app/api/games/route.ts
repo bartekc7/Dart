@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { deviceToken, handle, readJson, track } from "@/lib/server/http";
 import { leagueGames, requireMe, saveGame } from "@/lib/server/league";
+import { tournamentHistory } from "@/lib/server/tournaments";
 
 /** Zapis zakończonej gry (miejsca przelicza serwer). */
 export async function POST(req: NextRequest) {
@@ -12,10 +13,11 @@ export async function POST(req: NextRequest) {
   }, req);
 }
 
-/** Historia gier ligi. */
+/** Historia gier i zakończonych turniejów ligi. */
 export async function GET(req: NextRequest) {
   return handle(async (db) => {
     const me = await requireMe(db, deviceToken(req));
-    return NextResponse.json({ games: await leagueGames(db, me.league.id) });
+    const [games, tournaments] = await Promise.all([leagueGames(db, me.league.id), tournamentHistory(db, me.league.id)]);
+    return NextResponse.json({ games, tournaments });
   }, req);
 }

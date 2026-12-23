@@ -19,7 +19,8 @@ export function LiveBanners({ myId }: { myId: string }) {
   const loaded = useLiveGames();
   const [localGame] = useStoredGame();
   const [seen] = useSeenFinished();
-  const { refresh } = useLeague();
+  const { state, refresh } = useLeague();
+  const inTournament = state.status === "ready" && !!state.data.tournament;
   const games = loaded ?? [];
 
   // Gdy czyjaś gra się skończy, odśwież ranking.
@@ -36,10 +37,11 @@ export function LiveBanners({ myId }: { myId: string }) {
 
   // Jeden baner: trwająca gra, a gdy żadnej nie ma, tylko ostatnia zakończona
   // (starsze są w „Twoje ostatnie gry”).
+  // Wynik meczu trwającego turnieju widać w banerze turnieju i w drabince.
   // Gry liczone na tym telefonie pomijamy, bo ich wyniki widać na ekranie gry.
   const mine = (g: LiveGame) => g.id === localGame?.id;
   const playing = games.filter((g) => !g.finished && !mine(g));
-  const lastFinished = games.find((g) => g.finished);
+  const lastFinished = games.find((g) => g.finished && !(inTournament && g.state.tournament));
   const showFinished = lastFinished && !mine(lastFinished) && !seen.includes(lastFinished.id);
   const visible = playing.length > 0 ? playing : showFinished ? [lastFinished] : [];
   if (visible.length === 0) return null;

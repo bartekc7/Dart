@@ -138,7 +138,7 @@ export function PlayView({
   function cancelGame() {
     removeLive(game.id);
     onChange(null);
-    router.push("/");
+    router.push(game.tournament ? `/turniej/${encodeURIComponent(game.tournament.id)}` : "/");
   }
 
   function finishNow() {

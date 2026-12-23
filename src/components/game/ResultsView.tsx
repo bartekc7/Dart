@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useLeague, useOrderMode, useOrderRows } from "@/components/league/LeagueProvider";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -23,6 +24,7 @@ export function ResultsView({
   onChange: (g: GameState | null) => void;
 }) {
   const { refresh } = useLeague();
+  const router = useRouter();
   const id = game.id ?? "";
   const save = useSyncExternalStore(pendingGames.subscribe, () => pendingGames.stateOf(id), () => undefined) ?? SAVING;
   const [undoing, setUndoing] = useState(false);
@@ -74,7 +76,7 @@ export function ResultsView({
           {gameTitle(game.mode, game.settings.target)}
           {duration !== null && <> · ⏱ czas gry {formatDuration(duration)}</>}
         </p>
-        <SaveStatus save={save} onRetry={() => void pendingGames.retry(id)} solo={game.players.length === 1} ranked={!game.mode} />
+        <SaveStatus save={save} onRetry={() => void pendingGames.retry(id)} solo={game.players.length === 1} place={!game.mode ? "w rankingu ligi" : game.tournament ? "w turnieju" : "w historii gier"} />
       </section>
 
       <FinalStandings game={game} />
@@ -82,16 +84,29 @@ export function ResultsView({
       <GameAchievements game={game} />
 
       <div className="mt-auto flex flex-col gap-2 pt-2">
-        {/* Rewanż tylko w składzie, który może zagrać (stare gry 1–2 osobowe: od nowa). */}
-        <div className={`grid gap-2 ${canRematch ? "grid-cols-2" : "grid-cols-1"}`}>
-          {canRematch && <Button onClick={startRematch}>Rewanż</Button>}
-          <Button variant={canRematch ? "secondary" : "primary"} onClick={() => onChange(null)}>
-            Nowa gra
+        {game.tournament ? (
+          <Button
+            onClick={() => {
+              router.push(`/turniej/${encodeURIComponent(game.tournament!.id)}`);
+              onChange(null);
+            }}
+          >
+            🏆 Wróć do turnieju
           </Button>
-        </div>
-        <ButtonLink href="/" variant="secondary">
-          Wróć do rankingu
-        </ButtonLink>
+        ) : (
+          <>
+            {/* Rewanż tylko w składzie, który może zagrać (stare gry 1–2 osobowe: od nowa). */}
+            <div className={`grid gap-2 ${canRematch ? "grid-cols-2" : "grid-cols-1"}`}>
+              {canRematch && <Button onClick={startRematch}>Rewanż</Button>}
+              <Button variant={canRematch ? "secondary" : "primary"} onClick={() => onChange(null)}>
+                Nowa gra
+              </Button>
+            </div>
+            <ButtonLink href="/" variant="secondary">
+              Wróć do rankingu
+            </ButtonLink>
+          </>
+        )}
         <button type="button" onClick={undo} disabled={undoing} className="py-2 text-sm text-muted disabled:opacity-50">
           {game.endedEarly ? "↶ Pomyłka? Wróć do gry" : "↶ Pomyłka? Cofnij ostatnią serię"}
         </button>
@@ -101,7 +116,7 @@ export function ResultsView({
   );
 }
 
-function SaveStatus({ save, onRetry, solo, ranked }: { save: SaveState; onRetry: () => void; solo: boolean; ranked: boolean }) {
+function SaveStatus({ save, onRetry, solo, place }: { save: SaveState; onRetry: () => void; solo: boolean; place: string }) {
   if (save.status === "saving") {
     return <p className="mt-2 text-sm text-muted">Zapisuję wynik w lidze…</p>;
   }
@@ -110,7 +125,7 @@ function SaveStatus({ save, onRetry, solo, ranked }: { save: SaveState; onRetry:
     return <p className="mt-2 text-sm text-muted">Gra w pojedynkę – nie liczy się do rankingu</p>;
   }
   if (save.status === "saved") {
-    return <p className="mt-2 text-sm font-medium text-green">✓ Zapisano {ranked ? "w rankingu ligi" : "w historii gier"}</p>;
+    return <p className="mt-2 text-sm font-medium text-green">✓ Zapisano {place}</p>;
   }
   if (save.status === "waiting") {
     return <p className="mt-2 text-sm font-medium text-muted">Brak połączenia – wynik zapisze się sam</p>;

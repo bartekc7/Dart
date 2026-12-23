@@ -21,6 +21,12 @@ export interface Team {
   players: PlayerId[];
 }
 
+/** Mecz turnieju: identyfikator turnieju i numer meczu w drabince. */
+export interface MatchRef {
+  id: string;
+  no: number;
+}
+
 export interface GameSettings {
   /** Liczba punktów do zdobycia „do równego”, np. 101. W Snajperze liczba serii, w grach na eliminację 0. */
   target: number;
@@ -54,10 +60,12 @@ export interface GameState {
   /** Identyfikator gry (do historii). */
   id?: string;
   settings: GameSettings;
-  /** Rodzaj gry (Killer, Przetrwanie, Snajper, Wojna drużyn); brak = zwykła gra „do równego”. */
+  /** Rodzaj gry (Killer, Przetrwanie, Snajper, Wojna drużyn, mecz turniejowy); brak = zwykła gra „do równego”. */
   mode?: GameMode;
   /** Drużyny (tylko Wojna drużyn). */
   teams?: Team[];
+  /** Który to mecz którego turnieju (tylko mecz turniejowy). */
+  tournament?: MatchRef;
   /** Gracze w kolejności rzucania. */
   players: Player[];
   /**

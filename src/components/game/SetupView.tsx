@@ -1,15 +1,19 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AddMemberForm } from "@/components/league/AddMemberForm";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { DuelIcon } from "@/components/ui/DuelIcon";
 import { PlayerDot } from "@/components/ui/PlayerDot";
-import { useOrderMode, useOrderRows, usePlayerColors, usePlayerIcons } from "@/components/league/LeagueProvider";
+import { FormError } from "@/components/ui/Field";
+import { useLeague, useOrderMode, useOrderRows, usePlayerColors, usePlayerIcons } from "@/components/league/LeagueProvider";
 import { createGame, createModeGame, createTeamGame, DEFAULT_TARGET, enoughPlayers, MIN_PLAYERS, newId } from "@/lib/game/engine";
 import { gameTitle, MODES, SNIPER_SERIES, type GameMode } from "@/lib/game/modes";
 import { drawTeams, MIN_TEAM_PLAYERS, parseTeams, TEAM_TARGETS, teamSplits } from "@/lib/game/teams";
+import { api, type ApiError } from "@/lib/api";
+import { MAX_TOURNAMENT_PLAYERS, TOURNAMENT_TARGETS } from "@/lib/game/bracket";
 import { orderPlayers, type OrderMode } from "@/lib/game/order";
 import { useLastPlayerIds } from "@/lib/game/storage";
 import type { GameState, Player } from "@/lib/game/types";
@@ -17,16 +21,21 @@ import type { Member } from "@/lib/server/league";
 import { ChoiceRow } from "./ChoiceRow";
 import { TeamPicker } from "./TeamPicker";
 
-/** Rodzaje gry do wyboru; „classic” = zwykła gra do równego. */
-const KINDS: { id: GameMode | "classic"; name: string }[] = [
+/** „classic” = zwykła gra do równego, „tournament” = turniej z drabinką (osobny ekran, tu tylko skład i cel). */
+type Kind = Exclude<GameMode, "match"> | "classic" | "tournament";
+
+const KINDS: { id: Kind; name: string }[] = [
   { id: "classic", name: "Zwykła" },
   { id: "killer", name: MODES.killer.name },
   { id: "survival", name: MODES.survival.name },
   { id: "sniper", name: MODES.sniper.name },
   { id: "teams", name: MODES.teams.name },
+  { id: "tournament", name: "🏆 Turniej" },
 ];
 
 const TARGETS = [101, 201, 301, 501];
+
+const TOURNAMENT_RULES = "Drabinka: losowe pary grają mecze, przegrany odpada. Przy nieparzystej liczbie jedna osoba dostaje Dziką Kartę i przechodzi bez meczu.";
 
 const ORDER_LABEL: Record<OrderMode, string> = {
   manual: "",
@@ -71,7 +80,7 @@ export function SetupView({
   const others = members.filter((m) => !ids.includes(m.id));
   const [adding, setAdding] = useState(false);
 
-  const [kind, setKind] = useState<GameMode | "classic">("classic");
+  const [kind, setKind] = useState<Kind>("classic");
   const [target, setTarget] = useState(DEFAULT_TARGET);
   const [series, setSeries] = useState(SNIPER_SERIES[0]);
   const [teamTarget, setTeamTarget] = useState(TEAM_TARGETS[1]);
@@ -84,6 +93,15 @@ export function SetupView({
     ? drawTeams(ids, split && splits.includes(split) ? split : splits[0], drawSeed).map((t) => ({ ...t, name: teamNames[t.color] ?? t.name }))
     : [];
   const teamGame = kind === "teams";
+  const tournament = kind === "tournament";
+  // Pary losuje aplikacja, więc kolejność na liście nic nie znaczy.
+  const unordered = teamGame || tournament;
+  const [cupTarget, setCupTarget] = useState(TOURNAMENT_TARGETS[0]);
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const router = useRouter();
+  const { state: league, refresh } = useLeague();
+  const openCup = league.status === "ready" ? league.data.tournament : null;
   const [customOpen, setCustomOpen] = useState(false);
 
   function move(i: number, dir: -1 | 1) {
@@ -100,14 +118,29 @@ export function SetupView({
   const leagueTooSmall = members.length < MIN_PLAYERS;
 
   function newGame(list: Player[]): GameState {
-    if (kind === "classic") return createGame(list, target);
+    if (kind === "classic" || kind === "tournament") return createGame(list, target);
     if (kind !== "teams") return createModeGame(list, kind, series);
     // Pusta nazwa wraca do nazwy od koloru.
     return createTeamGame(list, parseTeams(teams), teamTarget);
   }
 
+  async function createCup() {
+    setCreating(true);
+    setError(null);
+    try {
+      const { id } = await api<{ id: string }>("/api/tournaments", { body: { players: ids, target: cupTarget } });
+      void refresh();
+      router.push(`/turniej/${encodeURIComponent(id)}`);
+    } catch (e) {
+      setError((e as ApiError).message);
+    }
+    setCreating(false);
+  }
+
   function start() {
     if (!enoughPlayers(players.length) || missing > 0 || unevenTeams) return;
+    // Skład turnieju nie zastępuje podpowiedzi do zwykłej gry.
+    if (tournament) return void createCup();
     setLastIds(ids);
     // Gra rusza dopiero, gdy wybrani gracze potwierdzą udział na swoich telefonach.
     const list = players.map((m) => ({ id: m.id, name: m.name }));
@@ -128,19 +161,19 @@ export function SetupView({
               type="button"
               onClick={() => setKind(k.id)}
               aria-pressed={kind === k.id}
-              className="min-h-12 rounded-2xl bg-surface-2 px-1 font-bold ring-1 ring-line first:col-span-2 aria-pressed:bg-cream aria-pressed:text-board"
+              className="min-h-12 rounded-2xl bg-surface-2 px-1 font-bold ring-1 ring-line first:col-span-2 last:col-span-2 aria-pressed:bg-cream aria-pressed:text-board"
             >
               {k.name}
             </button>
           ))}
         </div>
-        {kind !== "classic" && <p className="mt-2 text-sm text-muted">{MODES[kind].rules} Nie liczy się do rankingu.</p>}
+        {kind !== "classic" && <p className="mt-2 text-sm text-muted">{kind === "tournament" ? TOURNAMENT_RULES : MODES[kind].rules} Nie liczy się do rankingu.</p>}
       </section>
 
       <section>
         <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-muted">
-          {teamGame ? "Gracze" : "Kolejność rzucania"} {players.length > 0 && `(${players.length})`}
-          {byRanking && !teamGame && <span className="normal-case tracking-normal"> · {ORDER_LABEL[orderMode]}</span>}
+          {unordered ? "Gracze" : "Kolejność rzucania"} {players.length > 0 && `(${players.length})`}
+          {byRanking && !unordered && <span className="normal-case tracking-normal"> · {ORDER_LABEL[orderMode]}</span>}
         </h2>
 
         {players.length > 0 ? (
@@ -150,10 +183,10 @@ export function SetupView({
                 key={id}
                 className="flex items-center gap-2 rounded-2xl bg-surface py-2 pr-2 pl-4 ring-1 ring-line"
               >
-                {!teamGame && <span className="w-6 text-center font-mono text-muted">{i + 1}.</span>}
+                {!unordered && <span className="w-6 text-center font-mono text-muted">{i + 1}.</span>}
                 <PlayerDot color={colorOf(id)} icon={iconOf(id)} />
                 <span className="flex-1 truncate text-lg font-medium">{name}</span>
-                {!byRanking && !teamGame && (
+                {!byRanking && !unordered && (
                   <>
                     <IconButton label={`Przesuń ${name} wyżej`} onClick={() => move(i, -1)} disabled={i === 0}>
                       ↑
@@ -175,13 +208,13 @@ export function SetupView({
           </ol>
         ) : (
           <p className="rounded-2xl border border-dashed border-line p-4 text-center text-muted">
-            {teamGame ? "Dotknij graczy poniżej – drużyny wylosuje aplikacja." : byRanking ? "Dotknij graczy poniżej – kolejność ustawi się wg rankingu." : "Dotknij graczy poniżej w kolejności rzucania."}
+            {unordered ? `Dotknij graczy poniżej – ${tournament ? "pary" : "drużyny"} wylosuje aplikacja.` : byRanking ? "Dotknij graczy poniżej – kolejność ustawi się wg rankingu." : "Dotknij graczy poniżej w kolejności rzucania."}
           </p>
         )}
 
         {missing > 0 && !teamGame && (players.length > 0 || leagueTooSmall) && <TooFewPlayers selected={players.length} leagueSize={members.length} leagueTooSmall={leagueTooSmall} />}
 
-        {players.length > 1 && !byRanking && !teamGame && (
+        {players.length > 1 && !byRanking && !unordered && (
           <button
             type="button"
             onClick={() => setIds(shuffle(ids))}
@@ -296,6 +329,13 @@ export function SetupView({
         />
       )}
 
+      {tournament && (
+        <section>
+          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-muted">Mecze do</h2>
+          <ChoiceRow options={TOURNAMENT_TARGETS} value={cupTarget} onPick={setCupTarget} />
+        </section>
+      )}
+
       {teamGame && (
         <section>
           <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-muted">Gramy do</h2>
@@ -304,9 +344,14 @@ export function SetupView({
       )}
 
       <div className="sticky bottom-0 mt-auto bg-board pt-2 pb-[env(safe-area-inset-bottom)]">
-        <Button onClick={start} disabled={missing > 0 || unevenTeams || !validTarget}>
-          {missing > 0 ? `Wybierz jeszcze ${missingLabel(missing)}` : unevenTeams ? "Potrzebna parzysta liczba graczy" : kind === "classic" ? `Start – do ${validTarget ? target : "…"}` : `Start – ${gameTitle(kind, teamGame ? teamTarget : series)}`}
-        </Button>
+        <FormError message={error} />
+        {tournament && openCup ? (
+          <ButtonLink href={`/turniej/${encodeURIComponent(openCup.id)}`}>Trwa już turniej, zobacz ›</ButtonLink>
+        ) : (
+          <Button onClick={start} disabled={missing > 0 || unevenTeams || !validTarget || creating || (tournament && players.length > MAX_TOURNAMENT_PLAYERS)}>
+            {missing > 0 ? `Wybierz jeszcze ${missingLabel(missing)}` : unevenTeams ? "Potrzebna parzysta liczba graczy" : kind === "classic" ? `Start – do ${validTarget ? target : "…"}` : kind === "tournament" ? `Załóż turniej – mecze do ${cupTarget}` : `Start – ${gameTitle(kind, teamGame ? teamTarget : series)}`}
+          </Button>
+        )}
       </div>
     </main>
   );
