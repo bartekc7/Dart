@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { FormError } from "@/components/ui/Field";
 import { api } from "@/lib/api";
 import { formatDuration } from "@/lib/game/engine";
-import { MODES } from "@/lib/game/modes";
+import { gameTitle } from "@/lib/game/modes";
 import type { GameRecord } from "@/lib/game/history";
 import { useLeague, usePlayerColors, usePlayerIcons } from "./LeagueProvider";
 import { Loading } from "./StatusScreens";
@@ -78,7 +78,7 @@ export function GameHistory() {
             <div className="mb-1.5 flex items-baseline justify-between text-sm text-muted">
               <span>{when(g.finishedAt)}</span>
               <span>
-                {g.mode ? MODES[g.mode].name : `do ${g.target}`}
+                {g.mode ? gameTitle(g.mode, g.target) : `do ${g.target}`}
                 {g.durationMs != null && ` · ⏱ ${formatDuration(g.durationMs)}`}
                 {g.results.length === 1 && " · w pojedynkę"}
               </span>
@@ -93,7 +93,9 @@ export function GameHistory() {
                   <span className={`min-w-0 flex-1 truncate ${r.place === 1 ? "font-semibold" : ""}`}>{r.name}</span>
                   {r.thrown != null && (
                     <span className="shrink-0 text-sm text-muted">
-                      rzucone <span className="font-mono tabular-nums">{r.thrown}</span>
+                      {g.mode !== "sniper" && "rzucone "}
+                      <span className="font-mono tabular-nums">{r.thrown}</span>
+                      {g.mode === "sniper" && " pkt"}
                     </span>
                   )}
                 </li>

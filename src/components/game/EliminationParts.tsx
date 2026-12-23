@@ -1,5 +1,5 @@
 import type { Elimination } from "@/lib/game/elimination";
-import { MODES } from "@/lib/game/modes";
+import { ELIMINATION, MODES } from "@/lib/game/modes";
 import type { PlayerId } from "@/lib/game/types";
 
 /** Życia gracza: pełne serca zostały, puste stracone. */
@@ -17,7 +17,8 @@ export function Lives({ left, of }: { left: number; of: number }) {
  * a pod spodem, ile punktów wystarczy, żeby być bezpiecznym.
  */
 export function EliminationHeadline({ e, id }: { e: Elimination; id: PlayerId }) {
-  const { name, lives } = MODES[e.mode];
+  const { name } = MODES[e.mode];
+  const { lives } = ELIMINATION[e.mode];
   const part = e.playoff ? "Dogrywka" : `Runda ${e.round}`;
   return (
     <>

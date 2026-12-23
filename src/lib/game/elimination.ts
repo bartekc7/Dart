@@ -1,10 +1,10 @@
-import { MODES, type GameMode } from "./modes";
+import { ELIMINATION, type EliminationMode } from "./modes";
 import type { GameState, PlayerId } from "./types";
 
 /*
  * Gry na eliminację: Killer i Przetrwanie.
  * - W rundzie każdy, kto jeszcze gra, rzuca jedną serię.
- * - Najsłabsi w rundzie tracą życie (ilu – zob. MODES); bez życia gracz odpada.
+ * - Najsłabsi w rundzie tracą życie (ilu – zob. ELIMINATION); bez życia gracz odpada.
  * - Remis na granicy rozstrzyga dogrywka: remisujący rzucają jeszcze jedną serię.
  * Wszystko wyliczamy z listy serii, więc cofnięcie zawsze jest spójne.
  */
@@ -18,7 +18,7 @@ export interface RoundResult {
 }
 
 export interface Elimination {
-  mode: GameMode;
+  mode: EliminationMode;
   round: number;
   /** Gracze dogrywki albo null, gdy trwa zwykła część rundy. */
   playoff: PlayerId[] | null;
@@ -47,8 +47,8 @@ function compare(a: number[], b: number[]): number {
   return 0;
 }
 
-export function eliminationOf(game: GameState & { mode: GameMode }): Elimination {
-  const info = MODES[game.mode];
+export function eliminationOf(game: GameState & { mode: EliminationMode }): Elimination {
+  const info = ELIMINATION[game.mode];
   const ids = game.players.map((p) => p.id);
   const lives = new Map(ids.map((id) => [id, info.lives]));
   const places = new Map<PlayerId, number>();
@@ -136,8 +136,8 @@ export function eliminationOf(game: GameState & { mode: GameMode }): Elimination
 }
 
 /** Gra na eliminację? (zawęża typ stanu gry) */
-export function isElimination(game: GameState): game is GameState & { mode: GameMode } {
-  return game.mode !== undefined;
+export function isElimination(game: GameState): game is GameState & { mode: EliminationMode } {
+  return game.mode === "killer" || game.mode === "survival";
 }
 
 /** „Ola i Kuba” / „Ola, Kuba i Marek”. */

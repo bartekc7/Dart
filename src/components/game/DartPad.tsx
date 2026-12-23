@@ -174,7 +174,7 @@ export function DartPad({
  * Po zapisaniu serii okienka pokazują ją na zielono (za dużo – na czerwono)
  * z „✓ Zapisano”, aż następny gracz wpisze pierwszą rzutkę.
  */
-function DartSlots({
+export function DartSlots({
   darts,
   labels,
   mult,
@@ -262,11 +262,12 @@ function DartSlots({
   );
 }
 
-function FieldKey({
+export function FieldKey({
   children,
   onClick,
   disabled,
   small,
+  big,
   muted,
   accent,
   pressed,
@@ -277,6 +278,8 @@ function FieldKey({
   onClick: () => void;
   disabled?: boolean;
   small?: boolean;
+  /** Duży przycisk (Snajper ma ich tylko cztery). */
+  big?: boolean;
   muted?: boolean;
   accent?: boolean;
   pressed?: boolean;
@@ -292,7 +295,9 @@ function FieldKey({
       aria-label={label}
       aria-pressed={pressed}
       className={`min-w-0 rounded-2xl font-bold tabular-nums transition active:scale-95 disabled:opacity-30 land:h-auto! land:min-h-9 ${
-        small
+        big
+          ? "h-24 font-sans text-2xl leading-tight [@media(max-height:700px)]:h-20 land:text-3xl"
+          : small
           ? "h-14 font-sans text-base leading-tight max-[380px]:h-12 max-[380px]:text-sm [@media(max-height:700px)]:h-11 md:h-16 land:text-xl"
           : "h-12 font-mono text-2xl max-[380px]:h-11 [@media(max-height:700px)]:h-10 md:h-14 land:text-3xl"
       } ${

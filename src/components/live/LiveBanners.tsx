@@ -7,6 +7,7 @@ import { accentBackground } from "@/lib/colors";
 import { currentPlayer, remainingFor, standings } from "@/lib/game/engine";
 import { eliminationOf, isElimination } from "@/lib/game/elimination";
 import { gameTitle, MODES } from "@/lib/game/modes";
+import { isSniper, sniperFieldName, sniperOf } from "@/lib/game/sniper";
 import { useSeenFinished, useStoredGame } from "@/lib/game/storage";
 import { useLiveGames } from "@/components/duel/DuelProvider";
 import type { LiveGame } from "@/lib/server/league";
@@ -58,7 +59,9 @@ function Banner({ game, myId }: { game: LiveGame; myId: string }) {
   const { state } = game;
   const title = gameTitle(state.mode, state.settings.target);
   const elim = isElimination(state) ? eliminationOf(state) : null;
-  const part = elim && (elim.playoff ? "dogrywka" : `runda ${elim.round}`);
+  const part = elim
+    ? elim.playoff ? "dogrywka" : `runda ${elim.round}`
+    : isSniper(state) ? `celuje: ${sniperFieldName(sniperOf(state).field)}` : null;
 
   if (game.finished) {
     const winner = standings(state)[0]?.player.name;
@@ -117,7 +120,7 @@ function Banner({ game, myId }: { game: LiveGame; myId: string }) {
         <span className="min-w-0 flex-1">
           <span className="block text-xl font-bold">Twoja kolej!</span>
           <span className="block text-sm opacity-90">
-            {elim ? `${MODES[elim.mode].name}, ${part}` : <>Zostało <strong className="text-base">{remainingFor(state, myId)}</strong></>}
+            {state.mode ? `${MODES[state.mode].name}, ${part}` : <>Zostało <strong className="text-base">{remainingFor(state, myId)}</strong></>}
           </span>
         </span>
         <span className="text-sm font-semibold opacity-90">Podgląd ›</span>
@@ -138,7 +141,7 @@ function Banner({ game, myId }: { game: LiveGame; myId: string }) {
         <span className="relative inline-flex size-3 rounded-full" style={{ backgroundColor: colorOf(player?.id) }} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block font-semibold">{state.mode ? `Trwa ${title}` : `Trwa gra do ${state.settings.target}`}</span>
+        <span className="block font-semibold">{state.mode ? `Trwa ${MODES[state.mode].name}` : `Trwa gra do ${state.settings.target}`}</span>
         <span className="block truncate text-sm text-muted">
           {player ? `Rzuca ${player.name}, ${part ?? `zostało ${remainingFor(state, player.id)}`}` : "Gra się kończy"}
         </span>

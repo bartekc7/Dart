@@ -8,7 +8,7 @@ import { DuelIcon } from "@/components/ui/DuelIcon";
 import { PlayerDot } from "@/components/ui/PlayerDot";
 import { useOrderMode, useOrderRows, usePlayerColors, usePlayerIcons } from "@/components/league/LeagueProvider";
 import { createGame, createModeGame, DEFAULT_TARGET, enoughPlayers, MIN_PLAYERS } from "@/lib/game/engine";
-import { MODES, type GameMode } from "@/lib/game/modes";
+import { gameTitle, MODES, SNIPER_SERIES, type GameMode } from "@/lib/game/modes";
 import { orderPlayers, type OrderMode } from "@/lib/game/order";
 import { useLastPlayerIds } from "@/lib/game/storage";
 import type { GameState } from "@/lib/game/types";
@@ -19,6 +19,7 @@ const KINDS: { id: GameMode | "classic"; name: string }[] = [
   { id: "classic", name: "Zwykła" },
   { id: "killer", name: MODES.killer.name },
   { id: "survival", name: MODES.survival.name },
+  { id: "sniper", name: MODES.sniper.name },
 ];
 
 const TARGETS = [101, 201, 301, 501];
@@ -68,6 +69,7 @@ export function SetupView({
 
   const [kind, setKind] = useState<GameMode | "classic">("classic");
   const [target, setTarget] = useState(DEFAULT_TARGET);
+  const [series, setSeries] = useState(SNIPER_SERIES[0]);
   const [customOpen, setCustomOpen] = useState(false);
 
   function move(i: number, dir: -1 | 1) {
@@ -87,7 +89,7 @@ export function SetupView({
     setLastIds(ids);
     // Gra rusza dopiero, gdy wybrani gracze potwierdzą udział na swoich telefonach.
     const list = players.map((m) => ({ id: m.id, name: m.name }));
-    onStart({ ...(kind === "classic" ? createGame(list, target) : createModeGame(list, kind)), waiting: true });
+    onStart({ ...(kind === "classic" ? createGame(list, target) : createModeGame(list, kind, series)), waiting: true });
   }
 
   const validTarget = kind !== "classic" || (Number.isInteger(target) && target > 0 && target <= 9999);
@@ -97,14 +99,14 @@ export function SetupView({
       <AppHeader title="Nowa gra" backHref="/" />
 
       <section aria-label="Rodzaj gry">
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2">
           {KINDS.map((k) => (
             <button
               key={k.id}
               type="button"
               onClick={() => setKind(k.id)}
               aria-pressed={kind === k.id}
-              className="min-h-12 rounded-2xl bg-surface-2 px-1 font-bold ring-1 max-[380px]:text-sm ring-line aria-pressed:bg-cream aria-pressed:text-board"
+              className="min-h-12 rounded-2xl bg-surface-2 px-1 font-bold ring-1 ring-line aria-pressed:bg-cream aria-pressed:text-board"
             >
               {k.name}
             </button>
@@ -262,9 +264,28 @@ export function SetupView({
         )}
       </section>}
 
+      {kind === "sniper" && <section>
+        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wider text-muted">
+          Liczba serii
+        </h2>
+        <div className="grid grid-cols-3 gap-2">
+          {SNIPER_SERIES.map((n) => (
+            <button
+              key={n}
+              type="button"
+              onClick={() => setSeries(n)}
+              aria-pressed={series === n}
+              className="min-h-14 rounded-2xl bg-surface-2 text-xl font-bold ring-1 ring-line aria-pressed:bg-cream aria-pressed:text-board"
+            >
+              {n}
+            </button>
+          ))}
+        </div>
+      </section>}
+
       <div className="sticky bottom-0 mt-auto bg-board pt-2 pb-[env(safe-area-inset-bottom)]">
         <Button onClick={start} disabled={missing > 0 || !validTarget}>
-          {missing > 0 ? `Wybierz jeszcze ${missingLabel(missing)}` : kind === "classic" ? `Start – do ${validTarget ? target : "…"}` : `Start – ${MODES[kind].name}`}
+          {missing > 0 ? `Wybierz jeszcze ${missingLabel(missing)}` : kind === "classic" ? `Start – do ${validTarget ? target : "…"}` : `Start – ${gameTitle(kind, series)}`}
         </Button>
       </div>
     </main>

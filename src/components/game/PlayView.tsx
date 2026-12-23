@@ -25,7 +25,8 @@ import {
 } from "@/lib/game/engine";
 import { EliminationHeadline, Lives, RoundNote, RoundScore } from "./EliminationParts";
 import { eliminationOf, isElimination, roundNote, roundResultText } from "@/lib/game/elimination";
-import { MODES } from "@/lib/game/modes";
+import { ELIMINATION } from "@/lib/game/modes";
+import { isSniper, sniperFieldName, sniperNote, sniperOf, type SniperGame } from "@/lib/game/sniper";
 import type { GameState } from "@/lib/game/types";
 import type { Achievement } from "@/lib/game/achievements";
 import { AchCount } from "@/components/achievements/AchBadge";
@@ -40,6 +41,7 @@ import { removeLive } from "@/lib/live/publish";
 import { DartPad, NO_DARTS, type PendingDarts, type SavedSeries } from "./DartPad";
 import { Keypad } from "./Keypad";
 import { DARTS_EXAMPLE, gameUnderstand, SUM_EXAMPLE, VoiceBar } from "./VoiceEntry";
+import { SniperHeadline, SniperPad } from "./SniperParts";
 import { SinceFinish } from "./SinceFinish";
 import { GameClock } from "./GameClock";
 import { useNow } from "@/lib/useNow";
@@ -59,7 +61,10 @@ export function PlayView({
   earned?: Record<string, Achievement[]> | null;
 }) {
   const [input, setInput] = useState("");
-  const mode = useEntryMode();
+  const entryMode = useEntryMode();
+  const sniper = isSniper(game) ? sniperOf(game) : null;
+  // Snajper: zawsze rzutka po rzutce, bez względu na ustawienie ligi.
+  const mode = sniper ? "darts" : entryMode;
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const router = useRouter();
@@ -80,9 +85,9 @@ export function PlayView({
   const now = useNow(finishOrder(game).length > 0);
 
   const player = currentPlayer(game)!;
-  // Killer i Przetrwanie: bez celu, więc żadna seria nie jest „za duża” ani „równa”.
+  // Killer, Przetrwanie i Snajper: bez celu, więc żadna seria nie jest „za duża” ani „równa”.
   const elim = isElimination(game) ? eliminationOf(game) : null;
-  const remaining = elim ? Infinity : remainingFor(game, player.id);
+  const remaining = game.mode ? Infinity : remainingFor(game, player.id);
   const darts = mode === "darts" ? pending.darts : [];
   // Podpowiedź, jak skończyć równo rzutkami, które zostały w tej serii.
   const hint = checkout(remaining - darts.reduce((a, b) => a + b, 0), DARTS_PER_TURN - darts.length);
@@ -96,6 +101,8 @@ export function PlayView({
       const nextPlayer = currentPlayer(next);
       const first = isElimination(next)
         ? eliminationSpeech(next, player.name, score)
+        : isSniper(next)
+        ? sniperSpeech(next, player.name, score, sniper!.round)
         : turn.bust
         ? `${player.name}, za dużo.`
         : place
@@ -194,9 +201,9 @@ export function PlayView({
             ↶ Cofnij
           </button>
         </div>
-        {elim ? <EliminationHeadline e={elim} id={player.id} /> : <p className="text-6xl leading-tight font-bold tabular-nums max-[380px]:text-5xl [@media(min-width:48rem)_and_(min-height:36rem)]:text-8xl">{remaining}</p>}
+        {sniper ? <SniperHeadline s={sniper} /> : elim ? <EliminationHeadline e={elim} id={player.id} /> : <p className="text-6xl leading-tight font-bold tabular-nums max-[380px]:text-5xl [@media(min-width:48rem)_and_(min-height:36rem)]:text-8xl">{remaining}</p>}
         {/* Podpowiedź zakończenia zastępuje podpis „zostało”, żeby nie zabierać miejsca. */}
-        {elim ? null : hint ? (
+        {game.mode ? null : hint ? (
           <p className="mx-auto w-fit rounded-full bg-white/20 px-3 font-mono text-lg leading-snug font-bold land:text-2xl">
             <span className="font-sans text-sm font-semibold opacity-90">🎯 kończ: </span>
             {formatCheckout(hint)}
@@ -212,9 +219,9 @@ export function PlayView({
         aria-label="Wyniki"
         className={`-mx-0.5 grid min-h-0 flex-1 content-start gap-1.5 overflow-y-auto p-0.5 land:col-start-1 land:gap-2 ${game.players.length > 3 ? "grid-cols-2" : "grid-cols-1"}`}
       >
-        {elim && (
+        {game.mode && (
           <li className="col-span-full empty:hidden">
-            <RoundNote text={roundNote(game, elim)} />
+            <RoundNote text={elim ? roundNote(game, elim) : sniper && sniperNote(game, sniper)} />
           </li>
         )}
         {game.players.map((p) => {
@@ -224,7 +231,7 @@ export function PlayView({
           const left = remainingFor(game, p.id);
           const stats = playerStats(game, p.id);
           // Blisko końca: brakuje tyle, ile da się trafić jedną rzutką.
-          const close = !elim && !place && left > 0 && isValidDart(left);
+          const close = !game.mode && !place && left > 0 && isValidDart(left);
           return (
             <li
               key={p.id}
@@ -242,9 +249,9 @@ export function PlayView({
                 </span>
                 {place && !elim && <SinceFinish at={finishedAt(game, p.id)} now={now} />}
                 {place && elim && <span className="truncate text-xs text-muted">runda {elim.outRound.get(p.id)}</span>}
-                {!place && elim && MODES[elim.mode].lives > 1 && (
+                {!place && elim && ELIMINATION[elim.mode].lives > 1 && (
                   <span className="text-sm text-red">
-                    <Lives left={elim.lives.get(p.id) ?? 0} of={MODES[elim.mode].lives} />
+                    <Lives left={elim.lives.get(p.id) ?? 0} of={ELIMINATION[elim.mode].lives} />
                   </span>
                 )}
                 {!place && last && !elim && (
@@ -252,8 +259,7 @@ export function PlayView({
                     <span className={last.bust ? "text-red line-through" : ""}>
                       {last.darts && last.darts.length > 1 ? formatTurnDarts(last.darts, last.fields) : last.bust ? last.scored : `+${last.scored}`}
                     </span>
-                    {" · śr. "}
-                    {Math.round(stats.average)}
+                    {!sniper && ` · śr. ${Math.round(stats.average)}`}
                   </span>
                 )}
               </span>
@@ -263,6 +269,10 @@ export function PlayView({
                 </span>
               ) : elim ? (
                 <RoundScore e={elim} id={p.id} />
+              ) : sniper ? (
+                <span className="text-right font-mono text-xl font-bold tabular-nums land:text-3xl" aria-label={`${sniper.scores.get(p.id)} pkt`}>
+                  {sniper.scores.get(p.id)}
+                </span>
               ) : (
                 <span className="flex items-center gap-1.5">
                   {close && (
@@ -309,7 +319,7 @@ export function PlayView({
         {confirmCancel ? (
           <div className="flex flex-col gap-3 rounded-2xl bg-surface-2 p-4 ring-1 ring-line">
             <p className="text-lg font-semibold">Anulować grę?</p>
-            <p className="text-muted">Wszystkie serie przepadną{elim ? "" : ", a gra nie trafi do rankingu"}. Tego nie da się cofnąć.</p>
+            <p className="text-muted">Wszystkie serie przepadną{game.mode ? "" : ", a gra nie trafi do rankingu"}. Tego nie da się cofnąć.</p>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -345,7 +355,7 @@ export function PlayView({
           </div>
         ) : (
           <>
-            {!elim && <VoiceBar
+            {!game.mode && <VoiceBar
               key={`${player.id}-${game.turns.length}-${darts.length}`}
               offKey={game.id ?? "gra"}
               who={player.name}
@@ -358,7 +368,19 @@ export function PlayView({
                 onScore: (n) => submit(n),
               })}
             />}
-            {mode === "darts" ? (
+            {sniper ? (
+              <SniperPad
+                field={sniper.field}
+                pending={pending}
+                saved={saved}
+                onPendingChange={(p) => {
+                  if (game.turns.length === 0 && p.darts.length > 0 && firstDartAt === null) setFirstDartAt(Date.now());
+                  setSaved(null);
+                  setPending(p);
+                }}
+                onSubmit={submit}
+              />
+            ) : mode === "darts" ? (
           // key: nowa seria (także po cofnięciu) zaczyna od pustych rzutek.
           <DartPad
             key={`${game.turns.length}-${padKey}`}
@@ -390,6 +412,14 @@ function eliminationSpeech(next: GameState, name: string, score: number): string
   const said = `${name}, ${score}.`;
   if (e.last?.round === part.round) return `${said} Koniec rundy: ${roundResultText(next, e.last)}.`;
   return e.playoff && !part.playoff ? `${said} Remis, dogrywka.` : said;
+}
+
+/** Komunikat po serii Snajpera: punkty i nowe pole, gdy zaczyna się następna seria. */
+function sniperSpeech(next: SniperGame, name: string, score: number, round: number): string {
+  const s = sniperOf(next);
+  const said = `${name}, ${score}.`;
+  if (!s.current || s.round === round) return said;
+  return `${said} ${s.playoff ? "Remis, dogrywka. " : ""}Nowe pole: ${sniperFieldName(s.field)}.`;
 }
 
 /** Zegar poza renderem (wywoływany tylko z obsługi zdarzeń). */

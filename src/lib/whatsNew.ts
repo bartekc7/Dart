@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-23-5",
+    date: "23 grudnia",
+    items: [
+      {
+        icon: "🎯",
+        title: "Nowa gra: Snajper",
+        text: "Wybierzesz ją na górze ekranu „Nowa gra”. W każdej serii wszyscy celują w to samo wylosowane pole. Trafienie to 1 punkt, double 2, triple 3. Gracie 5, 7 albo 10 serii, a każdy remis rozstrzyga dogrywka. Snajper nie liczy się do rankingu, a wyniki są w historii.",
+      },
+    ],
+  },
+  {
     id: "2026-12-23-4",
     date: "23 grudnia",
     items: [

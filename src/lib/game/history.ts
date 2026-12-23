@@ -5,7 +5,7 @@ export interface GameRecord {
   id: string;
   finishedAt: string;
   target: number;
-  /** Gra na eliminację (poza rankingiem); brak = zwykła gra. */
+  /** Rodzaj gry spoza rankingu; brak = zwykła gra. */
   mode?: GameMode;
   /** Czas gry od pierwszej rzutki do ostatniej serii (brak dla starszych gier). */
   durationMs?: number;
