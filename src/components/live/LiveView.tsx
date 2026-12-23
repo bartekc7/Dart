@@ -14,6 +14,8 @@ import { EliminationHeadline, Lives, RoundNote, RoundScore } from "@/components/
 import { eliminationOf, isElimination, roundNote } from "@/lib/game/elimination";
 import { countsDown, ELIMINATION, gameTitle } from "@/lib/game/modes";
 import { SniperHeadline } from "@/components/game/SniperParts";
+import { formatOdds } from "@/lib/game/odds";
+import { useOdds } from "./useOdds";
 import { gameRules } from "@/lib/game/rules";
 import { isSniper, sniperNote, sniperOf } from "@/lib/game/sniper";
 import { isTeamGame, teamOf } from "@/lib/game/teams";
@@ -94,6 +96,8 @@ function BannerMark({ color, icon }: { color: string; icon: string | null }) {
   );
 }
 
+const ODDS_RULE = "Kurs pokazuje szansę na wygraną, policzoną z wcześniejszych serii i tego, ile komu zostało. 2,00 to 50%, a 4,00 to 25%. Im niższy kurs, tym większa szansa.";
+
 function Playing({ game, myId }: { game: LiveGame; myId: string }) {
   const { state } = game;
   const player = currentPlayer(state);
@@ -110,6 +114,8 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
   const records = useGameRecords(state);
   const memberName = useMemberName();
   const [rules, setRules] = useState(false);
+  const odds = useOdds(state);
+  const about = gameRules(state);
   // Podgląd trwającej gry nie gasi ekranu (puszcza po 10 min bez rzutu).
   useWakeLockWhileChanging(game.updatedAt);
 
@@ -161,7 +167,7 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
           </p>
         )}
       </section>
-      {rules && <RulesDialog {...gameRules(state)} onClose={() => setRules(false)} />}
+      {rules && <RulesDialog {...about} rules={odds ? [...about.rules, ODDS_RULE] : about.rules} onClose={() => setRules(false)} />}
 
       {elim && <RoundNote text={roundNote(state, elim)} />}
       {sniper && <RoundNote text={sniperNote(state, sniper)} />}
@@ -187,6 +193,7 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
                   {p.id === myId && <span className="font-normal text-muted"> (Ty)</span>}
                   <span className="ml-1.5 align-middle"><AchCount n={earned?.[p.id]?.length} /></span>
                 </span>
+                {odds?.has(p.id) && <span className="text-sm text-muted tabular-nums">kurs {formatOdds(odds.get(p.id)!)}</span>}
                 {place && !elim && <SinceFinish at={finishedAt(state, p.id)} now={now} />}
                 {place && elim && <span className="truncate text-xs text-muted">runda {elim.outRound.get(p.id)}</span>}
                 {!place && elim && ELIMINATION[elim.mode].lives > 1 && (
