@@ -60,7 +60,7 @@ export function ResultsView({
   // Rewanż: w kolejności „dowolnej” zaczyna następny gracz; wg rankingu – kolejność z rankingu po tej grze.
   function startRematch() {
     const next = rematch(game);
-    if (orderMode !== "manual" && !next.teams) {
+    if (orderMode !== "manual" && !next.teams && next.mode !== "turkish") {
       const order = orderPlayers(next.players.map((p) => p.id), orderRows, orderMode);
       next.players = order.map((id) => next.players.find((p) => p.id === id)!);
     }
@@ -108,7 +108,7 @@ export function ResultsView({
           </>
         )}
         <button type="button" onClick={undo} disabled={undoing} className="py-2 text-sm text-muted disabled:opacity-50">
-          {game.endedEarly ? "↶ Pomyłka? Wróć do gry" : "↶ Pomyłka? Cofnij ostatnią serię"}
+          {game.endedEarly ? "↶ Pomyłka? Wróć do gry" : game.mode === "turkish" ? "↶ Pomyłka? Cofnij ostatnie trafienie" : "↶ Pomyłka? Cofnij ostatnią serię"}
         </button>
         {undoError && <p className="text-center text-sm text-red">{undoError}</p>}
       </div>

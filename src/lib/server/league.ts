@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { MAX_NAME } from "../names";
 import { isGameMode, type GameMode } from "../game/modes";
 import { isSniperSeries } from "../game/sniper";
+import { isTurkish, turkishHit, turkishNext, turkishOf, type TurkishGame } from "../game/turkish";
 import { areTeams, parseTeams, TEAM_TARGETS } from "../game/teams";
 import { applyTurn, createGame, createMatch, createModeGame, createTeamGame, endGame, enoughPlayers, gameDuration, gameEnd, gameStart, isGameOver, MIN_PLAYERS, standings } from "../game/engine";
 import { computeForm, formGame, type FormGame, type PlayerForm } from "../game/form";
@@ -541,6 +542,10 @@ async function replayGame(db: Db, me: Me, input: GameInput): Promise<GameState> 
   let state: GameState = { ...fresh, id };
   try {
     for (const t of turns) {
+      if (isTurkish(state)) {
+        state = replayTurkish(state, t, clientTime(input.startedAt) ?? undefined);
+        continue;
+      }
       const darts = Array.isArray(t?.darts) ? t.darts.map(Number) : undefined;
       const fields = Array.isArray(t?.fields) ? t.fields.filter((f) => typeof f === "string") : undefined;
       const startedAt = clientTime(input.startedAt) ?? undefined;
@@ -551,6 +556,23 @@ async function replayGame(db: Db, me: Me, input: GameInput): Promise<GameState> 
     throw new UserError("Nieprawidłowe serie w grze.");
   }
   if (matchRef) await requireMatch(db, me, state);
+  return state;
+}
+
+/** Seria Turkish Tournament: zmiany żyć po kolei i ewentualne przekazanie kolejki. */
+function replayTurkish(state: TurkishGame, turn: Turn, startedAt?: number): TurkishGame {
+  const player = turkishOf(state).current;
+  if (turn?.playerId !== player) throw new Error("Zła kolejka.");
+  const at = clientTime(turn.at);
+  for (const h of Array.isArray(turn.hits) ? turn.hits : []) {
+    // Po samobóju seria jest skończona.
+    if (turkishOf(state).current !== player) throw new Error("Seria już się skończyła.");
+    state = turkishHit(state, String(h?.to), Number(h?.by), at, startedAt);
+  }
+  if (turn.done === true) {
+    if (turkishOf(state).current !== player) throw new Error("Seria już się skończyła.");
+    state = turkishNext(state, at, startedAt);
+  }
   return state;
 }
 

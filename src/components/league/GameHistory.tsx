@@ -153,9 +153,11 @@ function GameCard({ game: g, children }: { game: GameRecord; children: ReactNode
   const colorOf = usePlayerColors();
   const iconOf = usePlayerIcons();
   const { open, shown, error, label, toggle } = useGameSeries(g.id);
+  // Turkish Tournament nie ma serii z punktami do pokazania.
+  const turkish = g.mode === "turkish";
   return (
     // Dotknąć można całej karty; kliknięcie przycisku „Zobacz serie” też dochodzi tutaj.
-    <li onClick={toggle} className="cursor-pointer rounded-2xl bg-surface p-3 ring-1 ring-line">
+    <li onClick={turkish ? undefined : toggle} className={`rounded-2xl bg-surface p-3 ring-1 ring-line ${turkish ? "" : "cursor-pointer"}`}>
       <div className="mb-1.5 flex items-baseline justify-between text-sm text-muted">
         <span>{when(g.finishedAt)}</span>
         <span>
@@ -176,7 +178,7 @@ function GameCard({ game: g, children }: { game: GameRecord; children: ReactNode
                 </span>
                 <PlayerDot color={colorOf(r.id)} icon={iconOf(r.id)} />
                 <span className={`min-w-0 flex-1 truncate ${r.place === 1 ? "font-semibold" : ""}`}>{r.name}</span>
-                {r.thrown != null && (
+                {r.thrown != null && g.mode !== "turkish" && (
                   <span className="shrink-0 text-sm text-muted">
                     {g.mode !== "sniper" && "rzucone "}
                     <span className="font-mono tabular-nums">{r.thrown}</span>
@@ -192,9 +194,13 @@ function GameCard({ game: g, children }: { game: GameRecord; children: ReactNode
       {shown && <SeriesNote series={shown} />}
       {open && error && <p className="mt-2 text-sm text-red">{error}</p>}
       <div className="mt-2 flex flex-wrap items-center justify-between">
-        <button type="button" aria-expanded={open} className="-my-2 py-2 pr-4 text-sm text-muted">
-          {label}
-        </button>
+        {turkish ? (
+          <span />
+        ) : (
+          <button type="button" aria-expanded={open} className="-my-2 py-2 pr-4 text-sm text-muted">
+            {label}
+          </button>
+        )}
         {children}
       </div>
     </li>

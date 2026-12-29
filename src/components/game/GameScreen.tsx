@@ -5,6 +5,7 @@ import { LoadError, Loading } from "@/components/league/StatusScreens";
 import { ButtonLink } from "@/components/ui/Button";
 import { isGameOver } from "@/lib/game/engine";
 import { useStoredGame } from "@/lib/game/storage";
+import { isTurkish } from "@/lib/game/turkish";
 import { publishLive } from "@/lib/live/publish";
 import { useEffect } from "react";
 import { AchievementToasts } from "@/components/achievements/AchievementToasts";
@@ -13,6 +14,7 @@ import { LobbyView } from "./LobbyView";
 import { PlayView } from "./PlayView";
 import { ResultsView } from "./ResultsView";
 import { SetupView } from "./SetupView";
+import { TurkishPlayView } from "./TurkishPlayView";
 
 export function GameScreen() {
   const [game, setGame] = useStoredGame();
@@ -35,7 +37,7 @@ export function GameScreen() {
   if (game && !isGameOver(game))
     return (
       <>
-        <PlayView game={game} onChange={setGame} earned={earned} />
+        {isTurkish(game) ? <TurkishPlayView game={game} onChange={setGame} /> : <PlayView game={game} onChange={setGame} earned={earned} />}
         <AchievementToasts
           earned={earned}
           records={records}

@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-29",
+    date: "29 grudnia",
+    items: [
+      {
+        icon: "❤️",
+        title: "Turkish Tournament",
+        text: "Nowy rodzaj gry: każdy ma 10 żyć i wylosowany numer 1–20. Trafiaj w numery rywali, lecz się w środku tarczy i zostań ostatni. Poza rankingiem.",
+      },
+    ],
+  },
+  {
     id: "2026-12-23-13",
     date: "23 grudnia",
     items: [

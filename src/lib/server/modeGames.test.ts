@@ -76,6 +76,19 @@ describe.skipIf(!url)("gry na eliminację w bazie", () => {
     expect(JSON.stringify(await leagueAchievements(db, me.league.id))).not.toContain("s1");
   });
 
+  it("Turkish Tournament: serwer odtwarza zmiany żyć i kolejkę", async () => {
+    const [a, b, c] = ids;
+    const kill = (to: string) => Array.from({ length: 4 }, () => ({ to, by: -3 }));
+    const game = (turns: object[]) => ({ id: "tt1", mode: "turkish", target: 0, players: ids, turns });
+    const all = [{ playerId: a, hits: kill(b), done: true }, { playerId: c, hits: kill(c) }];
+    await expect(saveC(db, me, game([{ playerId: b, hits: [], done: true }]))).rejects.toThrow(/Nieprawidłowe serie/);
+    await expect(saveC(db, me, game([{ playerId: a, hits: [{ to: b, by: 2 }] }]))).rejects.toThrow(/Nieprawidłowe serie/);
+    await saveC(db, me, game(all));
+    const saved = (await leagueGames(db, me.league.id)).find((g) => g.id === "tt1");
+    expect(saved?.results.map((r) => [r.id, r.place])).toEqual([[a, 1], [c, 2], [b, 3]]);
+    await deleteGame(db, me, "tt1");
+  });
+
   it("odrzuca nieznany rodzaj, za mało graczy i serie po końcu gry", async () => {
     await expect(saveC(db, me, { ...survival("x", 1, 2, 3), mode: "inny" })).rejects.toThrow(/rodzaj gry/);
     await expect(saveC(db, me, { ...survival("x", 1, 2), players: ids.slice(0, 2) })).rejects.toThrow(/od 3 graczy/);

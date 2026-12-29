@@ -54,6 +54,10 @@ export interface Turn {
    * Starsze gry tego nie mają.
    */
   at?: number;
+  /** Turkish Tournament: zmiany żyć w serii, po kolei (−1…−3 trafienie, +1/+2 leczenie). */
+  hits?: { to: PlayerId; by: number }[];
+  /** Turkish Tournament: kolejka przekazana przyciskiem „Następny gracz”. */
+  done?: true;
 }
 
 export interface GameState {

@@ -19,6 +19,8 @@ import { useOdds, type PlayerOdds } from "./useOdds";
 import { gameRules } from "@/lib/game/rules";
 import { isSniper, sniperNote, sniperOf } from "@/lib/game/sniper";
 import { isTeamGame, teamOf } from "@/lib/game/teams";
+import { isTurkish, turkishOf } from "@/lib/game/turkish";
+import { NumberBadge, TurkishHeadline } from "@/components/game/TurkishParts";
 import { TeamRows } from "@/components/game/TeamParts";
 import { SinceFinish } from "@/components/game/SinceFinish";
 import { GameClock } from "@/components/game/GameClock";
@@ -122,6 +124,7 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
   const elim = isElimination(state) ? eliminationOf(state) : null;
   const sniper = isSniper(state) ? sniperOf(state) : null;
   const down = countsDown(state.mode);
+  const turkish = isTurkish(state) ? turkishOf(state) : null;
   const team = player && teamOf(state, player.id);
   const hint = player && down ? checkout(remainingFor(state, player.id)) : null;
   const now = useNow(finishOrder(state).length > 0);
@@ -165,6 +168,7 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
         <GameClock start={gameStart(state)} className="mt-1 text-3xl leading-none" />
         {elim && player && <EliminationHeadline e={elim} id={player.id} />}
         {sniper && <SniperHeadline s={sniper} />}
+        {turkish && player && <TurkishHeadline game={state} t={turkish} />}
         {down && (
           <p className="text-7xl leading-tight font-bold tabular-nums">
             {player ? remainingFor(state, player.id) : "–"}
@@ -201,6 +205,7 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
               }`}
               style={active ? activeRowStyle(colorOf(p.id)) : undefined}
             >
+              {turkish && <NumberBadge n={turkish.numbers.get(p.id)!} />}
               <PlayerDot color={colorOf(p.id)} icon={iconOf(p.id)} big={active} />
               <span className="flex min-w-0 flex-1 flex-col py-1 leading-tight">
                 <span className={`truncate text-lg font-medium ${place ? "text-muted" : ""}`}>
@@ -223,6 +228,10 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
                 </span>
               ) : elim ? (
                 <RoundScore e={elim} id={p.id} />
+              ) : turkish ? (
+                <span className="text-lg font-bold tabular-nums whitespace-nowrap" aria-label={`Życia: ${turkish.lives.get(p.id)}`}>
+                  <span className="text-red">♥</span> {turkish.lives.get(p.id)}
+                </span>
               ) : (
                 <span className={`font-mono text-xl font-bold tabular-nums ${odds ? "w-11 text-right" : ""}`}>{sniper ? sniper.scores.get(p.id) : remainingFor(state, p.id)}</span>
               )}
@@ -231,7 +240,7 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
         })}
       </ol>
 
-      <SeriesList state={state} myId={myId} colorOf={colorOf} iconOf={iconOf} />
+      {!turkish && <SeriesList state={state} myId={myId} colorOf={colorOf} iconOf={iconOf} />}
 
       <AchievementToasts
         earned={earned}

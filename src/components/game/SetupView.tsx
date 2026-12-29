@@ -17,6 +17,7 @@ import { api, type ApiError } from "@/lib/api";
 import { TOURNAMENT_TARGETS } from "@/lib/game/bracket";
 import { roundRobinMatches } from "@/lib/game/roundRobin";
 import { TOURNAMENT_KINDS, type TournamentKind } from "@/lib/game/tournament";
+import { TURKISH_MAX_PLAYERS } from "@/lib/game/turkish";
 import { orderPlayers, type OrderMode } from "@/lib/game/order";
 import { useLastPlayerIds } from "@/lib/game/storage";
 import type { GameState, Player } from "@/lib/game/types";
@@ -33,6 +34,7 @@ const KINDS: { id: Kind; name: string }[] = [
   { id: "survival", name: MODES.survival.name },
   { id: "sniper", name: MODES.sniper.name },
   { id: "teams", name: MODES.teams.name },
+  { id: "turkish", name: MODES.turkish.name },
   { id: "tournament", name: "🏆 Turniej" },
 ];
 
@@ -96,7 +98,9 @@ export function SetupView({
   const teamGame = kind === "teams";
   const tournament = kind === "tournament";
   // Pary losuje aplikacja, więc kolejność na liście nic nie znaczy.
-  const unordered = teamGame || tournament;
+  const turkish = kind === "turkish";
+  const unordered = teamGame || tournament || turkish;
+  const tooMany = turkish && players.length > TURKISH_MAX_PLAYERS;
   const [cupKind, setCupKind] = useState<TournamentKind>("bracket");
   const cupMax = TOURNAMENT_KINDS[cupKind].maxPlayers;
   const [cupTarget, setCupTarget] = useState(TOURNAMENT_TARGETS[0]);
@@ -141,13 +145,14 @@ export function SetupView({
   }
 
   function start() {
-    if (!enoughPlayers(players.length) || missing > 0 || unevenTeams) return;
+    if (!enoughPlayers(players.length) || missing > 0 || unevenTeams || tooMany) return;
     // Skład turnieju nie zastępuje podpowiedzi do zwykłej gry.
     if (tournament) return void createCup();
     setLastIds(ids);
     // Gra rusza dopiero, gdy wybrani gracze potwierdzą udział na swoich telefonach.
     const list = players.map((m) => ({ id: m.id, name: m.name }));
-    onStart({ ...newGame(list), waiting: true });
+    // Turkish Tournament: kolejność rzucania zawsze losowa.
+    onStart({ ...newGame(turkish ? shuffle(list) : list), waiting: true });
   }
 
   const validTarget = kind !== "classic" || (Number.isInteger(target) && target > 0 && target <= 9999);
@@ -230,7 +235,7 @@ export function SetupView({
           </ol>
         ) : (
           <p className="rounded-2xl border border-dashed border-line p-4 text-center text-muted">
-            {unordered ? `Dotknij graczy poniżej – ${tournament ? "pary" : "drużyny"} wylosuje aplikacja.` : byRanking ? "Dotknij graczy poniżej – kolejność ustawi się wg rankingu." : "Dotknij graczy poniżej w kolejności rzucania."}
+            {unordered ? `Dotknij graczy poniżej – ${turkish ? "kolejność i numery" : tournament ? "pary" : "drużyny"} wylosuje aplikacja.` : byRanking ? "Dotknij graczy poniżej – kolejność ustawi się wg rankingu." : "Dotknij graczy poniżej w kolejności rzucania."}
           </p>
         )}
 
@@ -373,8 +378,8 @@ export function SetupView({
         {tournament && openCup ? (
           <ButtonLink href={`/turniej/${encodeURIComponent(openCup.id)}`}>Trwa już turniej, zobacz ›</ButtonLink>
         ) : (
-          <Button onClick={start} disabled={missing > 0 || unevenTeams || !validTarget || creating || (tournament && players.length > cupMax)}>
-            {missing > 0 ? `Wybierz jeszcze ${missingLabel(missing)}` : unevenTeams ? "Potrzebna parzysta liczba graczy" : kind === "classic" ? `Start – do ${validTarget ? target : "…"}` : kind === "tournament" ? players.length > cupMax ? `Najwyżej ${cupMax} osób` : "Załóż turniej" : `Start – ${gameTitle(kind, teamGame ? teamTarget : series)}`}
+          <Button onClick={start} disabled={missing > 0 || unevenTeams || tooMany || !validTarget || creating || (tournament && players.length > cupMax)}>
+            {missing > 0 ? `Wybierz jeszcze ${missingLabel(missing)}` : tooMany ? `Najwyżej ${TURKISH_MAX_PLAYERS} osób` : unevenTeams ? "Potrzebna parzysta liczba graczy" : kind === "classic" ? `Start – do ${validTarget ? target : "…"}` : kind === "tournament" ? players.length > cupMax ? `Najwyżej ${cupMax} osób` : "Załóż turniej" : `Start – ${gameTitle(kind, teamGame ? teamTarget : series)}`}
           </Button>
         )}
       </div>
