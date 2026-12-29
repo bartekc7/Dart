@@ -50,6 +50,8 @@ describe.skipIf(!url)("gala końca sezonu", () => {
     const last = new Date("2026-12-31T15:00:00Z");
     await publishLiveGame(db, A, game("trwa", 1), eve);
     await expect(publishLiveGame(db, A, game("nowa", 1), last)).rejects.toThrow("Sezon rozstrzygnięty");
+    // Turnieje i tryby nie liczą się do rankingu, więc ich nie blokujemy.
+    await expect(publishLiveGame(db, A, { ...game("tryb", 1), mode: "killer" }, last)).resolves.toMatchObject({ created: true });
     await expect(publishLiveGame(db, A, game("trwa", 2), last)).resolves.toMatchObject({ updated: true });
   });
 

@@ -1,5 +1,4 @@
 import type { RankingRow } from "./history";
-import { countsDown, type GameMode } from "./modes";
 import { monthKey } from "./monthly";
 import type { Turn } from "./types";
 
@@ -52,7 +51,6 @@ export function placeRows(rows: RankingRow[]): (RankingRow & { place: number })[
 }
 
 export interface GalaGame {
-  mode?: GameMode;
   turns: Turn[];
   results: { memberId: string; place: number }[];
   durationMs?: number | null;
@@ -85,8 +83,6 @@ export function galaAwards(games: GalaGame[], rows: RankingRow[]): GalaAward[] {
     const winner = g.results.find((r) => r.place === 1)?.memberId;
     const ms = g.durationMs ?? 0;
     if (winner && ms > 0 && ms <= MAX_DURATION_MS && (!longest || ms > longest.ms)) longest = { memberId: winner, ms };
-    // Serie i „za dużo” tylko z gier na punkty (w Snajperze czy Killerze znaczą co innego).
-    if (!countsDown(g.mode)) continue;
     for (const t of g.turns) {
       if (!inGame.has(t.playerId)) continue;
       if (t.bust) busts.set(t.playerId, (busts.get(t.playerId) ?? 0) + 1);

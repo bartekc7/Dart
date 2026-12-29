@@ -1,6 +1,5 @@
 import { endingSeason, galaAwards, galaSeason, placeRows, type GalaAward, type GalaGame } from "../game/gala";
 import type { RankingRow } from "../game/history";
-import type { GameMode } from "../game/modes";
 import { seasonKey, seasonLabel } from "../game/seasons";
 import type { Turn } from "../game/types";
 import type { Db } from "./db";
@@ -25,8 +24,7 @@ export interface Gala {
 /** Gry sezonu od najstarszej, z seriami i czasem. */
 async function seasonGames(db: Db, leagueId: string, season: string): Promise<GalaGame[]> {
   const { rows } = await db.query(
-    `select g.finished_at, g.turns, to_jsonb(g) ->> 'mode' as mode,
-            to_jsonb(g) ->> 'started_at' as started_at, to_jsonb(g) ->> 'ended_at' as ended_at,
+    `select g.finished_at, g.turns, to_jsonb(g) ->> 'started_at' as started_at, to_jsonb(g) ->> 'ended_at' as ended_at,
             coalesce((select json_agg(json_build_object('memberId', r.member_id, 'place', r.place))
                         from game_results r where r.game_id = g.id), '[]') as results
        from games g where g.league_id = $1 order by g.finished_at`,
@@ -35,7 +33,6 @@ async function seasonGames(db: Db, leagueId: string, season: string): Promise<Ga
   return rows
     .filter((r) => seasonKey(new Date(r.finished_at)) === season && r.results.length > 1)
     .map((r) => ({
-      mode: (r.mode as GameMode | null) ?? undefined,
       turns: (r.turns as Turn[]) ?? [],
       results: r.results,
       durationMs: r.started_at && r.ended_at ? Date.parse(r.ended_at) - Date.parse(r.started_at) : null,

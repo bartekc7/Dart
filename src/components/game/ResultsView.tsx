@@ -98,7 +98,7 @@ export function ResultsView({
           <>
             {/* Rewanż tylko w składzie, który może zagrać (stare gry 1–2 osobowe: od nowa). */}
             <div className={`grid gap-2 ${canRematch ? "grid-cols-2" : "grid-cols-1"}`}>
-              {canRematch && !endingSeason(new Date()) && <Button onClick={startRematch}>Rewanż</Button>}
+              {canRematch && (game.mode || !endingSeason(new Date())) && <Button onClick={startRematch}>Rewanż</Button>}
               <Button variant={canRematch ? "secondary" : "primary"} onClick={() => onChange(null)}>
                 Nowa gra
               </Button>

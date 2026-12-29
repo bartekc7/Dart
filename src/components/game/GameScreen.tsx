@@ -32,9 +32,8 @@ export function GameScreen() {
     if (game && !game.waiting) publishLive(game);
   }, [game]);
 
-  // Po rozstrzygnięciu sezonu (ostatni dzień od 16:00) nie zaczynamy nowej gry (trwającą można dokończyć).
-  const notStarted = !game || game.waiting || (!!game.tournament && game.turns.length === 0);
-  if (game !== undefined && notStarted && endingSeason(new Date())) return <SeasonLocked game={game} onChange={setGame} />;
+  // Po rozstrzygnięciu sezonu przygotowany skład gry do rankingu już nie ruszy.
+  if (game?.waiting && !game.mode && endingSeason(new Date())) return <SeasonLocked game={game} onChange={setGame} />;
 
   // Najpierw wybrani gracze potwierdzają udział na swoich telefonach.
   if (game?.waiting) return <LobbyView game={game} onChange={setGame} />;

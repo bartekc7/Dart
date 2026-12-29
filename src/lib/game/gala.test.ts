@@ -25,7 +25,7 @@ describe("gala końca sezonu", () => {
     expect(placeRows([row("a", 2, 1, 1.5), row("b", 2, 1, 1.5), row("c", 2, 0, 3)]).map((r) => r.place)).toEqual([1, 1, 3]);
   });
 
-  it("liczy nagrody; serie tylko z gier na punkty, ostatni dopiero od czterech graczy", () => {
+  it("liczy nagrody; ostatni dopiero od czterech graczy", () => {
     const turns = [
       { playerId: "a", scored: 100, bust: false },
       { playerId: "b", scored: 60, bust: true },
@@ -36,7 +36,7 @@ describe("gala końca sezonu", () => {
     ];
     const games = [
       { turns, results, durationMs: 600_000 },
-      { mode: "sniper" as const, turns: [{ playerId: "b", scored: 180, bust: false }], results },
+      { turns: [{ playerId: "b", scored: 60, bust: false }], results },
     ];
     const rows = [row("a", 2, 2, 1), row("b", 2, 0, 2), row("c", 1, 0, 3)];
     const awards = galaAwards(games, rows);

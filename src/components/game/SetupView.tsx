@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AddMemberForm } from "@/components/league/AddMemberForm";
 import { AppHeader } from "@/components/ui/AppHeader";
+import { endingSeason, SEASON_LOCKED } from "@/lib/game/gala";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { DuelIcon } from "@/components/ui/DuelIcon";
 import { PlayerDot } from "@/components/ui/PlayerDot";
@@ -111,6 +112,9 @@ export function SetupView({
   const openCup = league.status === "ready" ? league.data.tournament : null;
   const [customOpen, setCustomOpen] = useState(false);
 
+  // Po rozstrzygnięciu sezonu nie zaczyna się gry do rankingu; turnieje i tryby działają.
+  const locked = kind === "classic" && endingSeason(new Date()) !== null;
+
   function move(i: number, dir: -1 | 1) {
     const j = i + dir;
     if (j < 0 || j >= ids.length) return;
@@ -145,7 +149,7 @@ export function SetupView({
   }
 
   function start() {
-    if (!enoughPlayers(players.length) || missing > 0 || unevenTeams || tooMany) return;
+    if (locked || !enoughPlayers(players.length) || missing > 0 || unevenTeams || tooMany) return;
     // Skład turnieju nie zastępuje podpowiedzi do zwykłej gry.
     if (tournament) return void createCup();
     setLastIds(ids);
@@ -375,11 +379,12 @@ export function SetupView({
 
       <div className="sticky bottom-0 mt-auto bg-board pt-2 pb-[env(safe-area-inset-bottom)]">
         <FormError message={error} />
+        {locked && <p className="mb-2 text-center font-semibold text-balance">🔒 {SEASON_LOCKED}</p>}
         {tournament && openCup ? (
           <ButtonLink href={`/turniej/${encodeURIComponent(openCup.id)}`}>Trwa już turniej, zobacz ›</ButtonLink>
         ) : (
-          <Button onClick={start} disabled={missing > 0 || unevenTeams || tooMany || !validTarget || creating || (tournament && players.length > cupMax)}>
-            {missing > 0 ? `Wybierz jeszcze ${missingLabel(missing)}` : tooMany ? `Najwyżej ${TURKISH_MAX_PLAYERS} osób` : unevenTeams ? "Potrzebna parzysta liczba graczy" : kind === "classic" ? `Start – do ${validTarget ? target : "…"}` : kind === "tournament" ? players.length > cupMax ? `Najwyżej ${cupMax} osób` : "Załóż turniej" : `Start – ${gameTitle(kind, teamGame ? teamTarget : series)}`}
+          <Button onClick={start} disabled={locked || missing > 0 || unevenTeams || tooMany || !validTarget || creating || (tournament && players.length > cupMax)}>
+            {locked ? "Start od jutra" : missing > 0 ? `Wybierz jeszcze ${missingLabel(missing)}` : tooMany ? `Najwyżej ${TURKISH_MAX_PLAYERS} osób` : unevenTeams ? "Potrzebna parzysta liczba graczy" : kind === "classic" ? `Start – do ${validTarget ? target : "…"}` : kind === "tournament" ? players.length > cupMax ? `Najwyżej ${cupMax} osób` : "Załóż turniej" : `Start – ${gameTitle(kind, teamGame ? teamTarget : series)}`}
           </Button>
         )}
       </div>
