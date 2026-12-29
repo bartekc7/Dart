@@ -92,15 +92,15 @@ export function TurkishPlayView({ game, onChange }: { game: TurkishGame; onChang
               ref={active ? activeRow : undefined}
               aria-current={active || undefined}
               className={`flex min-h-14 shrink-0 items-center gap-2 rounded-xl py-1 pr-1.5 pl-2 ${
-                active ? "" : place ? "bg-surface/50 ring-1 ring-line/50" : "bg-surface ring-1 ring-line"
+                active ? "" : place ? "opacity-45 grayscale" : "bg-surface ring-1 ring-line"
               }`}
               style={active ? activeRowStyle(colorOf(p.id)) : undefined}
             >
-              <NumberBadge n={t.numbers.get(p.id)!} />
+              <NumberBadge n={t.numbers.get(p.id)!} out={t.lives.get(p.id) === 0} />
               <span className="flex min-w-0 flex-1 flex-col leading-tight">
                 <span className="flex min-w-0 items-center gap-1.5">
                   <PlayerDot color={colorOf(p.id)} icon={iconOf(p.id)} />
-                  <span className={`truncate font-medium ${place ? "text-muted line-through" : ""}`}>{p.name}</span>
+                  <span className={`truncate font-medium ${place ? "text-muted line-through decoration-2" : ""}`}>{p.name}</span>
                 </span>
                 {!place && (
                   <span className="text-lg font-bold tabular-nums" aria-label={`Życia: ${t.lives.get(p.id)}`}>

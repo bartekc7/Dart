@@ -1,13 +1,13 @@
 import type { Turkish } from "@/lib/game/turkish";
 import type { GameState } from "@/lib/game/types";
 
-/** Numer gracza na tarczy, w kółku jak pole do trafienia. `mine` – numer oglądającego, szary. */
-export function NumberBadge({ n, mine }: { n: number; mine?: boolean }) {
+/** Numer gracza na tarczy, w kółku jak pole do trafienia. `mine` – numer oglądającego, szary; `out` – gracz odpadł, numer przekreślony. */
+export function NumberBadge({ n, mine, out }: { n: number; mine?: boolean; out?: boolean }) {
   return (
     <span
       role="img"
       aria-label={mine ? `Twój numer ${n}` : `Numer ${n}`}
-      className={`flex size-9 shrink-0 items-center justify-center rounded-full text-lg font-bold tabular-nums ${mine ? "bg-neutral-400 text-neutral-900" : "bg-cream text-board"}`}
+      className={`flex size-9 shrink-0 items-center justify-center rounded-full text-lg font-bold tabular-nums ${out ? "text-muted line-through decoration-2 ring-2 ring-line" : mine ? "bg-neutral-400 text-neutral-900" : "bg-cream text-board"}`}
     >
       {n}
     </span>
