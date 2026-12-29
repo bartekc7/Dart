@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { SeasonWrapCards } from "./SeasonWrapCards";
 import { PlayerDot } from "@/components/ui/PlayerDot";
 import { api } from "@/lib/api";
 import { playerColor } from "@/lib/colors";
@@ -16,6 +17,7 @@ const SEEN_KEY = "dart:galaSeen";
 export function SeasonGala({ leagueId }: { leagueId: string }) {
   const [gala, setGala] = useState<Gala | null>(null);
   const [awards, setAwards] = useState(false);
+  const [wrap, setWrap] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -61,23 +63,33 @@ export function SeasonGala({ leagueId }: { leagueId: string }) {
     setGala(null);
   };
 
+  // Po gali: karty o oglądającym. `mine` brakuje, gdy w sezonie nie grał.
+  const more = gala.mine ? () => setWrap(true) : close;
+  const last = awards || !gala.awards.length;
+
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="gala-title" className="gala fixed inset-0 z-[60] overflow-y-auto bg-board">
-      {!awards && <Confetti />}
+      {!awards && !wrap && <Confetti />}
       <div className="relative mx-auto flex min-h-full w-full max-w-md flex-col px-5 pt-[calc(max(1rem,env(safe-area-inset-top))+1rem)] pb-[max(1rem,env(safe-area-inset-bottom))] text-center">
-        <p className="text-xs font-bold uppercase tracking-[0.2em] text-muted">{awards ? "Nie samym podium żyje człowiek" : "Gala końca sezonu"}</p>
-        <h2 id="gala-title" className="mt-1 break-words text-3xl font-bold tracking-tight short:text-2xl">
-          {awards ? "Nagrody specjalne" : gala.label}
-        </h2>
-        {awards ? <Awards gala={gala} /> : <Podium gala={gala} />}
-        <button
-          key={String(awards)}
-          type="button"
-          onClick={() => (awards || !gala.awards.length ? close() : setAwards(true))}
-          className="sticky bottom-3 mt-4 flex min-h-14 w-full shrink-0 items-center justify-center rounded-2xl bg-red text-lg font-semibold text-white shadow-lg shadow-red/20 active:scale-[0.98]"
-        >
-          {awards || !gala.awards.length ? "Do nowego sezonu! 🥂" : "Nagrody specjalne ›"}
-        </button>
+        {wrap && gala.mine ? (
+          <SeasonWrapCards wrap={gala.mine} label={gala.label} onDone={close} />
+        ) : (
+          <>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-muted">{awards ? "Nie samym podium żyje człowiek" : "Gala końca sezonu"}</p>
+            <h2 id="gala-title" className="mt-1 break-words text-3xl font-bold tracking-tight short:text-2xl">
+              {awards ? "Nagrody specjalne" : gala.label}
+            </h2>
+            {awards ? <Awards gala={gala} /> : <Podium gala={gala} />}
+            <button
+              key={String(awards)}
+              type="button"
+              onClick={() => (last ? more() : setAwards(true))}
+              className="sticky bottom-3 mt-4 flex min-h-14 w-full shrink-0 items-center justify-center rounded-2xl bg-red text-lg font-semibold text-white shadow-lg shadow-red/20 active:scale-[0.98]"
+            >
+              {!last ? "Nagrody specjalne ›" : gala.mine ? "Twój sezon w liczbach ›" : "Do nowego sezonu! 🥂"}
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

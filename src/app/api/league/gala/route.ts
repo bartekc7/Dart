@@ -7,6 +7,6 @@ import { requireMe } from "@/lib/server/league";
 export async function GET(req: NextRequest) {
   return handle(async (db) => {
     const me = await requireMe(db, deviceToken(req));
-    return NextResponse.json({ gala: await leagueGala(db, me.league.id) });
+    return NextResponse.json({ gala: await leagueGala(db, me.league.id, new Date(), me.member.id) });
   }, req);
 }

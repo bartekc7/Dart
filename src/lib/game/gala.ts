@@ -117,3 +117,64 @@ export function galaAwards(games: GalaGame[], rows: RankingRow[]): GalaAward[] {
 
   return awards;
 }
+
+/** „Twój sezon w liczbach”: karty jednego gracza po gali. */
+export interface SeasonWrap {
+  games: number;
+  wins: number;
+  bestSeries: number;
+  busts: number;
+  /** Najczęściej trafiane pole (tylko gdy rzutki wpisywano osobno). */
+  field?: { name: string; hits: number };
+  /** Kto najczęściej kończył przed graczem. */
+  nemesis?: { memberId: string; times: number; shared: number };
+  /** Kto najczęściej kończył za graczem. */
+  victim?: { memberId: string; times: number; shared: number };
+}
+
+function fieldName(f: string): string {
+  if (f === "D25") return "Bull";
+  if (f.startsWith("T")) return `Triple ${f.slice(1)}`;
+  return f.startsWith("D") ? `Double ${f.slice(1)}` : f;
+}
+
+/** null, gdy gracz nie grał w tym sezonie. */
+export function seasonWrap(games: GalaGame[], me: string): SeasonWrap | null {
+  const wrap: SeasonWrap = { games: 0, wins: 0, bestSeries: 0, busts: 0 };
+  const fields = new Map<string, number>();
+  const others = new Map<string, { shared: number; ahead: number; behind: number }>();
+  for (const g of games) {
+    const mine = g.results.find((r) => r.memberId === me);
+    if (!mine) continue;
+    wrap.games++;
+    if (mine.place === 1) wrap.wins++;
+    for (const r of g.results) {
+      if (r.memberId === me) continue;
+      const o = others.get(r.memberId) ?? { shared: 0, ahead: 0, behind: 0 };
+      o.shared++;
+      if (r.place < mine.place) o.ahead++;
+      if (r.place > mine.place) o.behind++;
+      others.set(r.memberId, o);
+    }
+    for (const t of g.turns) {
+      if (t.playerId !== me) continue;
+      if (t.bust) wrap.busts++;
+      else wrap.bestSeries = Math.max(wrap.bestSeries, t.scored);
+      for (const f of t.fields ?? []) if (f !== "0") fields.set(f, (fields.get(f) ?? 0) + 1);
+    }
+  }
+  if (!wrap.games) return null;
+
+  const [field] = [...fields].sort((a, b) => b[1] - a[1]);
+  if (field) wrap.field = { name: fieldName(field[0]), hits: field[1] };
+
+  const top = (by: "ahead" | "behind", skip?: string) => {
+    const [best] = [...others]
+      .filter(([id, o]) => id !== skip && o[by] > 0)
+      .sort(([, a], [, b]) => b[by] - a[by] || b[by] / b.shared - a[by] / a.shared);
+    return best && { memberId: best[0], times: best[1][by], shared: best[1].shared };
+  };
+  wrap.nemesis = top("ahead");
+  wrap.victim = top("behind", wrap.nemesis?.memberId);
+  return wrap;
+}

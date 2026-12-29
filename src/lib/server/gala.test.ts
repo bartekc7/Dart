@@ -37,7 +37,8 @@ describe.skipIf(!url)("gala końca sezonu", () => {
 
   it("pokazuje podium i nagrody dopiero od 16:00 ostatniego dnia", async () => {
     expect(await leagueGala(db, A.league.id, new Date("2026-12-31T12:00:00Z"))).toBeNull();
-    const gala = await leagueGala(db, A.league.id, new Date("2026-12-31T15:05:00Z"));
+    const gala = await leagueGala(db, A.league.id, new Date("2026-12-31T15:05:00Z"), B.member.id);
+    expect(gala?.mine).toMatchObject({ place: 2, of: 2, games: 1, wins: 0, nemesis: { player: { name: "Ania" } } });
     expect(gala?.podium.map((p) => [p.name, p.place])).toEqual([["Ania", 1], ["Bartek", 2]]);
     expect(gala?.awards[0]).toMatchObject({ title: "Rakieta sezonu", player: { name: "Ania" } });
   });

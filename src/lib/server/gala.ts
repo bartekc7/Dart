@@ -1,4 +1,13 @@
-import { endingSeason, galaAwards, galaSeason, placeRows, type GalaAward, type GalaGame } from "../game/gala";
+import {
+  endingSeason,
+  galaAwards,
+  galaSeason,
+  placeRows,
+  seasonWrap,
+  type GalaAward,
+  type GalaGame,
+  type SeasonWrap,
+} from "../game/gala";
 import type { RankingRow } from "../game/history";
 import { seasonKey, seasonLabel } from "../game/seasons";
 import type { Turn } from "../game/types";
@@ -19,7 +28,17 @@ export interface Gala {
   /** Miejsca 1–3 (przy remisie więcej osób). */
   podium: (RankingRow & GalaPlayer & { place: number })[];
   awards: (Omit<GalaAward, "memberId"> & { player: GalaPlayer })[];
+  /** „Twój sezon w liczbach” dla oglądającego (brak, gdy w sezonie nie grał). */
+  mine?: Wrap;
 }
+
+export type Wrap = Omit<SeasonWrap, "nemesis" | "victim"> & {
+  player: GalaPlayer;
+  place: number;
+  of: number;
+  nemesis?: { player: GalaPlayer; times: number; shared: number };
+  victim?: { player: GalaPlayer; times: number; shared: number };
+};
 
 /** Gry sezonu od najstarszej, z seriami i czasem. */
 async function seasonGames(db: Db, leagueId: string, season: string): Promise<GalaGame[]> {
@@ -40,7 +59,7 @@ async function seasonGames(db: Db, leagueId: string, season: string): Promise<Ga
 }
 
 /** Gala dla ligi albo null (nie pora na nią albo w sezonie nie było gier). */
-export async function leagueGala(db: Db, leagueId: string, now: Date = new Date()): Promise<Gala | null> {
+export async function leagueGala(db: Db, leagueId: string, now: Date = new Date(), memberId?: string): Promise<Gala | null> {
   const season = galaSeason(now);
   if (!season) return null;
   const summary = (await leagueSeasons(db, leagueId, now)).find((s) => s.key === season);
@@ -50,13 +69,28 @@ export async function leagueGala(db: Db, leagueId: string, now: Date = new Date(
     const m = members.get(id)!;
     return { id, name: m.name, color: m.color, icon: m.icon };
   };
+  const games = await seasonGames(db, leagueId, season);
+  const rows = placeRows(summary.rows);
+  const wrap = memberId ? seasonWrap(games, memberId) : null;
+  const rival = (r: SeasonWrap["nemesis"]) => r && { player: player(r.memberId), times: r.times, shared: r.shared };
+  const mine: Wrap | undefined = wrap
+    ? {
+        ...wrap,
+        player: player(memberId!),
+        place: rows.find((r) => r.id === memberId)!.place,
+        of: rows.length,
+        nemesis: rival(wrap.nemesis),
+        victim: rival(wrap.victim),
+      }
+    : undefined;
   return {
+    ...(mine ? { mine } : {}),
     season,
     label: seasonLabel(season, summary.name),
-    podium: placeRows(summary.rows)
+    podium: rows
       .filter((r) => r.place <= 3)
       .map((r) => ({ ...r, ...player(r.id!) })),
-    awards: galaAwards(await seasonGames(db, leagueId, season), summary.rows).map(({ memberId, ...a }) => ({
+    awards: galaAwards(games, summary.rows).map(({ memberId, ...a }) => ({
       ...a,
       player: player(memberId),
     })),

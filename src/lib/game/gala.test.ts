@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { endingSeason, galaAwards, galaSeason, placeRows } from "./gala";
+import { endingSeason, galaAwards, galaSeason, placeRows, seasonWrap } from "./gala";
 
 const at = (iso: string) => new Date(iso);
 
@@ -48,5 +48,24 @@ describe("gala końca sezonu", () => {
     ]);
     expect(awards[0].text).toContain("100");
     expect(galaAwards(games, [...rows, row("d", 1, 0, 4)]).at(-1)).toMatchObject({ title: "Największy potencjał", memberId: "d" });
+  });
+
+  it("liczy sezon jednego gracza: seria, pole, zmora i kto był za nim", () => {
+    const results = (order: string[]) => order.map((memberId, i) => ({ memberId, place: i + 1 }));
+    const games = [
+      { turns: [{ playerId: "a", scored: 60, bust: false, fields: ["T20", "0", "0"] }], results: results(["b", "a", "c"]) },
+      { turns: [{ playerId: "a", scored: 90, bust: true }], results: results(["b", "a", "c"]) },
+      { turns: [], results: results(["a", "b", "c"]) },
+    ];
+    expect(seasonWrap(games, "a")).toEqual({
+      games: 3,
+      wins: 1,
+      bestSeries: 60,
+      busts: 1,
+      field: { name: "Triple 20", hits: 1 },
+      nemesis: { memberId: "b", times: 2, shared: 3 },
+      victim: { memberId: "c", times: 3, shared: 3 },
+    });
+    expect(seasonWrap(games, "x")).toBeNull();
   });
 });
