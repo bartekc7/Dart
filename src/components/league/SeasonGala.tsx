@@ -90,8 +90,6 @@ const STEPS = [
 ];
 
 function Podium({ gala }: { gala: Gala }) {
-  const champions = gala.podium.filter((p) => p.place === 1);
-  const names = champions.map((p) => p.name).join(" i ");
   return (
     <div className="flex flex-1 flex-col justify-center">
       <p aria-hidden className="gala-pop mt-4 text-6xl short:mt-1 short:text-4xl tiny:hidden" style={{ animationDelay: "3.2s" }}>
@@ -123,9 +121,6 @@ function Podium({ gala }: { gala: Gala }) {
           );
         })}
       </ol>
-      <p className="gala-pop mt-5 text-balance short:mt-2 short:text-sm" style={{ animationDelay: "3.2s" }}>
-        {champions.length > 1 ? `${names}: remis na szczycie! Ciasto razy ${champions.length}.` : `${names}, przemówienie nie jest obowiązkowe. Ciasto już tak.`}
-      </p>
     </div>
   );
 }
