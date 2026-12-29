@@ -15,6 +15,7 @@ import { DuelBanner } from "@/components/duel/DuelHome";
 import { TournamentBanner } from "@/components/tournament/TournamentBanner";
 import { MonthHomeTile } from "./PlayerOfMonth";
 import { seasonKey } from "@/lib/game/seasons";
+import { SeasonGala } from "./SeasonGala";
 
 export function HomeScreen() {
   const { state, opening } = useLeague();
@@ -48,6 +49,7 @@ export function HomeScreen() {
     <>
       <HomeHeader me={me} />
       <WhatsNewPopup />
+      <SeasonGala leagueId={me.league.id} />
 
       {/* Telefon: jedna kolumna (baner, nowa gra, ranking, ostatnie gry).
           Tablet i komputer: ranking w prawej kolumnie obok „Nowa gra”. */}

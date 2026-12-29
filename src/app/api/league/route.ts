@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { deviceToken, handle } from "@/lib/server/http";
+import { sendGalaPush } from "@/lib/server/gala";
+import { deviceToken, handle, later } from "@/lib/server/http";
 import { inactiveMembers, leagueRanking, listMembers, recentGamesOf, whoAmI } from "@/lib/server/league";
 import { openTournament } from "@/lib/server/tournaments";
 
@@ -15,6 +16,8 @@ export async function GET(req: NextRequest) {
       recentGamesOf(db, me.member.id),
       openTournament(db, me.league.id),
     ]);
+    // Ostatni dzień sezonu po 16:00: powiadomienie o gali (poza tym nic nie robi).
+    later(() => sendGalaPush(db, new Date(), me.league.id));
     return NextResponse.json({ me, members, inactive, ranking, myGames, tournament });
   }, req);
 }
