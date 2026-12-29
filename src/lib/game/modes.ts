@@ -1,7 +1,7 @@
 /** Gry na eliminację. */
 export type EliminationMode = "killer" | "survival";
 /** Rodzaje gier obok zwykłej gry „do równego”. Bez Reacta i bez bazy. */
-export type GameMode = EliminationMode | "sniper" | "teams" | "match";
+export type GameMode = EliminationMode | "sniper" | "teams" | "match" | "turkish";
 
 export interface ModeInfo {
   name: string;
@@ -25,6 +25,10 @@ export const MODES: Record<GameMode, ModeInfo> = {
   teams: {
     name: "Wojna drużyn",
     rules: "Drużyna schodzi wspólnie do zera, a gracze rzucają na zmianę. Seria za duża się nie liczy.",
+  },
+  turkish: {
+    name: "Turkish Tournament",
+    rules: "Każdy ma 10 żyć i wylosowany numer. Trafiaj w numery rywali, a we własny lepiej nie. Wygrywa ostatni gracz z życiem.",
   },
   match: {
     name: "Mecz turniejowy",

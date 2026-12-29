@@ -1,6 +1,8 @@
 import { eliminationOf, isElimination } from "./elimination";
 import { countsDown, type GameMode } from "./modes";
 import { isSniper, isSniperSeries, sniperOf, sniperPoints } from "./sniper";
+import { seededShuffle } from "./shuffle";
+import { isTurkish, TURKISH_MAX_PLAYERS, turkishOf, turkishUndo } from "./turkish";
 import { areTeams, isTeamGame, redrawTeams, TEAM_TARGETS, teamOf, throwOrder } from "./teams";
 import type { GameState, MatchRef, Placement, Player, PlayerId, Team, Turn } from "./types";
 
@@ -39,10 +41,11 @@ export function createGame(players: Player[], target: number = DEFAULT_TARGET): 
   return { id: newId(), settings: { target }, players, turns: [] };
 }
 
-/** Gra spoza rankingu (Killer, Przetrwanie, Snajper): bez celu punktowego, w Snajperze z liczbą serii. */
+/** Gra spoza rankingu (Killer, Przetrwanie, Snajper, Turkish): bez celu punktowego, w Snajperze z liczbą serii. */
 export function createModeGame(players: Player[], mode: Exclude<GameMode, "teams" | "match">, series = 0): GameState {
   if (!enoughPlayers(players.length)) throw new Error(`Ta gra jest od ${MIN_PLAYERS} graczy.`);
   if (mode === "sniper" && !isSniperSeries(series)) throw new Error("Wybierz liczbę serii.");
+  if (mode === "turkish" && players.length > TURKISH_MAX_PLAYERS) throw new Error(`Ta gra jest do ${TURKISH_MAX_PLAYERS} graczy.`);
   return { id: newId(), mode, settings: { target: mode === "sniper" ? series : 0 }, players, turns: [] };
 }
 
@@ -99,6 +102,7 @@ function teamSize(state: GameState): number {
 export function placeOf(state: GameState, playerId: PlayerId): number | null {
   if (isElimination(state)) return eliminationOf(state).places.get(playerId) ?? null;
   if (isSniper(state)) return sniperOf(state).places.get(playerId) ?? null;
+  if (isTurkish(state)) return turkishOf(state).places.get(playerId) ?? null;
   const i = finishOrder(state).indexOf(playerId);
   return i === -1 ? null : Math.floor(i / teamSize(state)) + 1;
 }
@@ -112,6 +116,7 @@ export function activePlayers(state: GameState): Player[] {
 export function isGameOver(state: GameState): boolean {
   if (isElimination(state)) return eliminationOf(state).current === null;
   if (isSniper(state)) return sniperOf(state).current === null;
+  if (isTurkish(state)) return turkishOf(state).current === null;
   if (state.endedEarly) return true;
   const active = activePlayers(state).length;
   return state.players.length === 1 ? active === 0 : active <= teamSize(state);
@@ -119,8 +124,8 @@ export function isGameOver(state: GameState): boolean {
 
 /** Gracz, który rzuca teraz (null po zakończeniu gry). */
 export function currentPlayer(state: GameState): Player | null {
-  if (isElimination(state) || isSniper(state)) {
-    const { current } = isSniper(state) ? sniperOf(state) : eliminationOf(state);
+  if (isElimination(state) || isSniper(state) || isTurkish(state)) {
+    const { current } = isSniper(state) ? sniperOf(state) : isTurkish(state) ? turkishOf(state) : eliminationOf(state);
     return state.players.find((p) => p.id === current) ?? null;
   }
   if (isGameOver(state)) return null;
@@ -187,6 +192,7 @@ export function applyTurn(
 ): GameState {
   const player = currentPlayer(state);
   if (!player) throw new Error("Gra jest już zakończona.");
+  if (isTurkish(state)) throw new Error("W tej grze wpisuje się zmiany żyć.");
   if (!isValidTurnScore(score))
     throw new Error(`Wynik serii musi być liczbą od 0 do ${MAX_SCORE_PER_TURN}.`);
   if (isSniper(state)) {
@@ -246,6 +252,7 @@ export function endGame(state: GameState): GameState {
  * najpierw cofa samo zakończenie.
  */
 export function undoLastTurn(state: GameState): GameState {
+  if (isTurkish(state)) return turkishUndo(state);
   if (state.endedEarly) {
     const { endedEarly: _, ...rest } = state;
     return rest;
@@ -294,8 +301,8 @@ export function standings(state: GameState): Placement[] {
       }))
       .sort((a, b) => a.place - b.place);
   }
-  if (isSniper(state)) {
-    const { places } = sniperOf(state);
+  if (isSniper(state) || isTurkish(state)) {
+    const { places } = isSniper(state) ? sniperOf(state) : turkishOf(state);
     return state.players
       .map((player) => ({
         player,
@@ -329,6 +336,8 @@ export function standings(state: GameState): Placement[] {
  */
 export function rematch(state: GameState): GameState {
   if (isTeamGame(state)) return createTeamGame(state.players, redrawTeams(state.teams, newId()), state.settings.target);
+  // Turkish Tournament: kolejność (i z nowym identyfikatorem numery) losujemy od nowa.
+  if (state.mode === "turkish") return createModeGame(seededShuffle(state.players, newId()), state.mode);
   const [first, ...rest] = state.players;
   const players = first ? [...rest, first] : [];
   return state.mode && state.mode !== "teams" && state.mode !== "match" ? createModeGame(players, state.mode, state.settings.target) : createGame(players, state.settings.target);

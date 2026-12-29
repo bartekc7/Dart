@@ -53,6 +53,7 @@ wiele razy do końca. Poniżej 30 serii w lidze kursów nie ma.
 - **Killer i Przetrwanie** (wybór na ekranie „Nowa gra”): gry na eliminację dla 3 i więcej osób. Osobne tabele (`mode_games`), widoczne w historii, bez wpływu na ranking i statystyki.
 - **Snajper** (tamże): 5, 7 albo 10 serii w wylosowane pole, to samo dla wszystkich. Pola wynikają z identyfikatora gry, więc nie są nigdzie zapisywane.
 - **Wojna drużyn** (tamże): od 4 osób, parzyście. Wylosowane drużyny schodzą wspólnie do zera z 201–501. Składy są w `mode_games.teams`, wynik poza rankingiem.
+- **Turkish Tournament** (tamże): 3–20 osób, 10 żyć i wylosowany numer (wynika z identyfikatora gry). Liczący odejmuje życia przyciskami, a nie wpisuje rzutek. Poza rankingiem.
 - **Turniej** (tamże): drabinka albo „Każdy z każdym” od 3 osób, jeden naraz w lidze, ekran `/turniej/[id]`. Terminarz wynika z wylosowanej kolejności graczy (`tournaments`) i zapisanych meczów (`mode_games.tournament_id`), więc nie ma osobnego zapisu. Bez wpływu na ranking.
 - **Trening solo** (`/trening`): swobodny, Celowanie, Dookoła tarczy, Kończenie. Wyniki widzi tylko gracz.
 - **Sezony, statystyki i historia** (`/sezony`, `/statystyki`, `/historia`), karta gracza z formą i osiągnięciami (`/gracz/[id]`).

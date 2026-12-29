@@ -9,6 +9,7 @@ import { eliminationOf, isElimination } from "@/lib/game/elimination";
 import { gameTitle, MODES } from "@/lib/game/modes";
 import { isSniper, sniperFieldName, sniperOf } from "@/lib/game/sniper";
 import { useSeenFinished, useStoredGame } from "@/lib/game/storage";
+import { isTurkish, turkishOf, type TurkishGame } from "@/lib/game/turkish";
 import { useLiveGames } from "@/components/duel/DuelProvider";
 import type { LiveGame } from "@/lib/server/league";
 import { isCollecting, lobbyStatus } from "@/lib/live/lobby";
@@ -55,6 +56,12 @@ export function LiveBanners({ myId }: { myId: string }) {
   );
 }
 
+/** „numer 7, ♥ 8” rzucającego. */
+function turkishPart(state: TurkishGame): string | null {
+  const t = turkishOf(state);
+  return t.current ? `numer ${t.numbers.get(t.current)}, ♥ ${t.lives.get(t.current)}` : null;
+}
+
 function Banner({ game, myId }: { game: LiveGame; myId: string }) {
   const colorOf = usePlayerColors();
   const href = `/na-zywo/${encodeURIComponent(game.id)}`;
@@ -63,7 +70,8 @@ function Banner({ game, myId }: { game: LiveGame; myId: string }) {
   const elim = isElimination(state) ? eliminationOf(state) : null;
   const part = elim
     ? elim.playoff ? "dogrywka" : `runda ${elim.round}`
-    : isSniper(state) ? `celuje: ${sniperFieldName(sniperOf(state).field)}` : null;
+    : isSniper(state) ? `celuje: ${sniperFieldName(sniperOf(state).field)}`
+    : isTurkish(state) ? turkishPart(state) : null;
 
   if (game.finished) {
     const winner = winnerName(state);

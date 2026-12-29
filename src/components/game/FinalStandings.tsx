@@ -10,6 +10,7 @@ import { countsDown } from "@/lib/game/modes";
 import { isTeamGame } from "@/lib/game/teams";
 import { TeamStandings } from "./TeamParts";
 import { isSniper, sniperOf } from "@/lib/game/sniper";
+import { isTurkish, turkishOf } from "@/lib/game/turkish";
 import type { GameState } from "@/lib/game/types";
 
 export const MEDALS = ["🥇", "🥈", "🥉"];
@@ -30,6 +31,7 @@ export function FinalStandings({ game, myId }: { game: GameState; myId?: string 
   const records = events ? summarizeEvents(events) : [];
   if (isTeamGame(game)) return <TeamStandings game={game} myId={myId} />;
   const sniper = isSniper(game) ? sniperOf(game) : null;
+  const turkish = isTurkish(game) ? turkishOf(game) : null;
   return (
     <ol className="flex flex-col gap-2" aria-label="Klasyfikacja">
       {standings(game).map((s) => {
@@ -51,7 +53,7 @@ export function FinalStandings({ game, myId }: { game: GameState; myId?: string 
                 {s.player.id === myId && <span className="shrink-0 font-normal text-muted">(Ty)</span>}
               </span>
               <span className="block text-sm text-muted">
-                {sniper ? hitsLabel(game, s.player.id) : `${stats.series} ${seriesWord(stats.series)} · rzucone ${stats.thrown}`}
+                {turkish ? `numer ${turkish.numbers.get(s.player.id)} · zabrane życia: ${turkish.taken.get(s.player.id)}` : sniper ? hitsLabel(game, s.player.id) : `${stats.series} ${seriesWord(stats.series)} · rzucone ${stats.thrown}`}
                 {!s.finished && countsDown(game.mode) && ` · zostało ${s.remaining}`}
                 {s.outRound && ` · odpada w rundzie ${s.outRound}`}
                 {s.finished && finishTime(game, s.player.id) !== null && ` · ⏱ ${formatDuration(finishTime(game, s.player.id)!)}`}
@@ -67,8 +69,8 @@ export function FinalStandings({ game, myId }: { game: GameState; myId?: string 
                 ))}
             </span>
             <span className="text-right">
-              <span className="block font-mono text-xl font-bold tabular-nums">{sniper ? sniper.scores.get(s.player.id) : fmt(stats.average)}</span>
-              <span className="block text-xs text-muted">{sniper ? "pkt" : "śr. na serię"}</span>
+              <span className="block font-mono text-xl font-bold tabular-nums">{turkish ? turkish.lives.get(s.player.id) : sniper ? sniper.scores.get(s.player.id) : fmt(stats.average)}</span>
+              <span className="block text-xs text-muted">{turkish ? "życia" : sniper ? "pkt" : "śr. na serię"}</span>
             </span>
           </li>
         );
@@ -86,6 +88,8 @@ function hitsLabel(game: GameState, id: string): string {
 
 /** Kilka liczb z całej gry. */
 export function GameStats({ game: played }: { game: GameState }) {
+  // Turkish Tournament nie liczy punktów.
+  if (isTurkish(played)) return null;
   // Snajper: dogrywka tylko rozstrzyga remis, więc nie wchodzi do liczb z gry.
   const game = isSniper(played) ? { ...played, turns: played.turns.slice(0, played.settings.target * played.players.length) } : played;
   const all = game.players.map((p) => ({ name: p.name, ...playerStats(game, p.id) }));

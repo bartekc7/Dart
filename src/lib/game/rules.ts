@@ -1,4 +1,5 @@
 import { ELIMINATION, gameTitle, type GameMode } from "./modes";
+import { TURKISH_LIVES } from "./turkish";
 import type { GameState } from "./types";
 
 export interface GameRules {
@@ -7,7 +8,7 @@ export interface GameRules {
   rules: string[];
 }
 
-const ICONS: Record<GameMode | "classic", string> = { classic: "🎯", killer: "⚔️", survival: "🏁", sniper: "🔭", teams: "🛡️", match: "🏆" };
+const ICONS: Record<GameMode | "classic", string> = { classic: "🎯", killer: "⚔️", survival: "🏁", sniper: "🔭", teams: "🛡️", turkish: "❤️", match: "🏆" };
 
 /** Pełne zasady właśnie tej rozgrywki, z jej celem, liczbą serii i drużyn (okno zasad w podglądzie). */
 export function gameRules(game: GameState): GameRules {
@@ -43,6 +44,13 @@ function rulesOf({ mode, settings: { target }, teams }: GameState): string[] {
         "W każdej serii wszyscy celują w to samo wylosowane pole: 1–20 albo środek.",
         "Trafienie to 1 punkt, double 2, triple 3. W środku 25 daje 1 punkt, a Bull 2. Inne pola to 0.",
         `Po ${target} seriach wygrywa najwięcej punktów. Każdy remis rozstrzyga dogrywka w nowe pole, a o pierwsze miejsce gra się na końcu.`,
+      ];
+    case "turkish":
+      return [
+        `Każdy zaczyna z ${TURKISH_LIVES} życiami i ma wylosowany numer od 1 do 20. Rzuca się serię trzech rzutek.`,
+        "Trafienie w numer innego gracza zabiera mu 1 życie, double 2, triple 3. Trafienie we własny numer zabiera życie Tobie.",
+        `W swojej serii możesz się leczyć: 25 daje 1 życie, Bull 2, najwyżej do ${TURKISH_LIVES}.`,
+        "Kto straci wszystkie życia, odpada. Wygrywa ostatni gracz z życiem.",
       ];
     case "match":
       return [
