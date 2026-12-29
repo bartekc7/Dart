@@ -19,7 +19,12 @@ function warsaw(now: Date) {
   return { year, month, day: get("day"), hour: get("hour") };
 }
 
-/** Sezon, który właśnie się kończy: ostatni dzień kwartału od 16:00 (wtedy idzie powiadomienie). */
+export const SEASON_LOCKED = "Sezon rozstrzygnięty. Nowe gry ligowe od jutra.";
+
+/**
+ * Sezon, który właśnie się kończy: ostatni dzień kwartału od 16:00. Wtedy pojawia
+ * się gala, idzie powiadomienie i do północy nie zaczyna się nowych gier ligowych.
+ */
 export function endingSeason(now: Date): string | null {
   const { year, month, day, hour } = warsaw(now);
   const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();

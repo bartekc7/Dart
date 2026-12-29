@@ -2,7 +2,7 @@ import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ensureSchema } from "./db";
 import { leagueGala, sendGalaPush } from "./gala";
-import { createLeague, joinLeague, newDeviceToken, requireMe, type Me } from "./league";
+import { createLeague, joinLeague, newDeviceToken, publishLiveGame, requireMe, type Me } from "./league";
 import { savePushSub, type PushSender } from "./push";
 
 /** Gala końca sezonu. Prawdziwy Postgres (TEST_DATABASE_URL), wysyłka podmieniona. */
@@ -40,6 +40,17 @@ describe.skipIf(!url)("gala końca sezonu", () => {
     const gala = await leagueGala(db, A.league.id, new Date("2026-12-31T15:05:00Z"));
     expect(gala?.podium.map((p) => [p.name, p.place])).toEqual([["Ania", 1], ["Bartek", 2]]);
     expect(gala?.awards[0]).toMatchObject({ title: "Rakieta sezonu", player: { name: "Ania" } });
+  });
+
+  it("ostatniego dnia po 16:00 nie przyjmuje nowej gry, a trwającą pozwala dokończyć", async () => {
+    await joinLeague(db, newDeviceToken(), A.league.joinCode, "Celina");
+    const { rows } = await db.query("select id from members where league_id = $1 order by name", [A.league.id]);
+    const game = (id: string, rev: number) => ({ id, target: 101, players: rows.map((r) => r.id), turns: [], rev });
+    const eve = new Date("2026-12-31T14:59:00Z");
+    const last = new Date("2026-12-31T15:00:00Z");
+    await publishLiveGame(db, A, game("trwa", 1), eve);
+    await expect(publishLiveGame(db, A, game("nowa", 1), last)).rejects.toThrow("Sezon rozstrzygnięty");
+    await expect(publishLiveGame(db, A, game("trwa", 2), last)).resolves.toMatchObject({ updated: true });
   });
 
   it("wysyła powiadomienie tylko raz i tylko tego dnia", async () => {

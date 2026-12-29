@@ -22,7 +22,7 @@ export async function PUT(req: NextRequest, ctx: Ctx) {
   return handle(async (db) => {
     const me = await requireMe(db, deviceToken(req));
     const body = await readJson(req);
-    const { invited, ...out } = await publishLiveGame(db, me, { ...body, id });
+    const { invited, ...out } = await publishLiveGame(db, me, { ...body, id }, new Date());
     if (out.created) track(db, { type: "game_start", memberId: me.member.id, token: deviceToken(req) });
     if (invited.length) later(() => notifyGameInvite(db, id, invited));
     return NextResponse.json(out);
