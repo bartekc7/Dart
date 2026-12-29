@@ -205,7 +205,7 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
               }`}
               style={active ? activeRowStyle(colorOf(p.id)) : undefined}
             >
-              {turkish && <NumberBadge n={turkish.numbers.get(p.id)!} />}
+              {turkish && <NumberBadge n={turkish.numbers.get(p.id)!} mine={p.id === myId} />}
               <PlayerDot color={colorOf(p.id)} icon={iconOf(p.id)} big={active} />
               <span className="flex min-w-0 flex-1 flex-col py-1 leading-tight">
                 <span className={`truncate text-lg font-medium ${place ? "text-muted" : ""}`}>
