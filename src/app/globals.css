@@ -633,3 +633,30 @@ button:active:not(:disabled) {
     animation: none;
   }
 }
+
+/* Gala końca sezonu (components/league/SeasonGala). */
+@keyframes gala-pop {
+  from { opacity: 0; transform: translateY(24px) scale(0.85); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes gala-fall {
+  from { transform: translateY(-5vh) rotate(0deg); }
+  to { transform: translateY(105vh) rotate(720deg); }
+}
+.gala-pop { animation: gala-pop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.gala-confetti {
+  position: absolute;
+  top: -16px;
+  width: 8px;
+  height: 14px;
+  border-radius: 2px;
+  opacity: 0.85;
+  animation: gala-fall linear infinite both;
+  transform: translateY(-5vh);
+}
+@media (prefers-reduced-motion: reduce) {
+  .gala-pop { animation: none; }
+  .gala-confetti { display: none; }
+}
+@custom-variant short (@media (max-height: 700px));
+@custom-variant tiny (@media (max-height: 600px));

@@ -155,6 +155,26 @@ export async function notifyGameInvite(db: Db, gameId: string, memberIds: string
   );
 }
 
+/** Koniec sezonu (gala) – na telefony wszystkich aktywnych graczy ligi. Bez nazwisk, żeby nie psuć niespodzianki. */
+export async function notifyGala(db: Db, leagueId: string, season: string, label: string, send: PushSender = sendWebPush) {
+  const { rows: devices } = await db.query(
+    "select d.token_hash from devices d join members m on m.id = d.member_id where m.league_id = $1 and m.active",
+    [leagueId],
+  );
+  await sendTo(
+    db,
+    devices.map((d) => d.token_hash),
+    {
+      title: "🥁 Werble… mamy wyniki!",
+      body: `${label}: koniec walki. Ktoś otwiera szampana, ktoś szuka wymówek. Sprawdź, kto.`,
+      url: "/",
+      tag: `gala-${season}`,
+      ttlSeconds: 8 * 60 * 60,
+    },
+    send,
+  );
+}
+
 /** Zaproszenie do turnieju – na telefony wskazanych graczy. */
 export async function notifyTournamentInvite(db: Db, id: string, memberIds: string[], send: PushSender = sendWebPush) {
   const { rows } = await db.query(

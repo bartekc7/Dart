@@ -227,6 +227,13 @@ create table if not exists season_names (
   name text not null,
   primary key (league_id, season)
 );
+-- Gala końca sezonu: komu wysłano już powiadomienie (raz na ligę i sezon).
+create table if not exists gala_push (
+  league_id text not null references leagues(id) on delete cascade,
+  season text not null,
+  sent_at timestamptz not null default now(),
+  primary key (league_id, season)
+);
 -- Powiadomienia o zaproszeniach: zapis telefonu (jeden na urządzenie) i klucze serwera.
 create table if not exists push_subs (
   token_hash text primary key,

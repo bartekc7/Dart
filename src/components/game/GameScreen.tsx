@@ -7,12 +7,14 @@ import { isGameOver } from "@/lib/game/engine";
 import { useStoredGame } from "@/lib/game/storage";
 import { isTurkish } from "@/lib/game/turkish";
 import { publishLive } from "@/lib/live/publish";
+import { endingSeason } from "@/lib/game/gala";
 import { useEffect } from "react";
 import { AchievementToasts } from "@/components/achievements/AchievementToasts";
 import { useGameAchievements, useGameRecords } from "@/components/achievements/useAchievements";
 import { LobbyView } from "./LobbyView";
 import { PlayView } from "./PlayView";
 import { ResultsView } from "./ResultsView";
+import { SeasonLocked } from "./SeasonLocked";
 import { SetupView } from "./SetupView";
 import { TurkishPlayView } from "./TurkishPlayView";
 
@@ -29,6 +31,9 @@ export function GameScreen() {
   useEffect(() => {
     if (game && !game.waiting) publishLive(game);
   }, [game]);
+
+  // Po rozstrzygnięciu sezonu przygotowany skład gry do rankingu już nie ruszy.
+  if (game?.waiting && !game.mode && endingSeason(new Date())) return <SeasonLocked game={game} onChange={setGame} />;
 
   // Najpierw wybrani gracze potwierdzają udział na swoich telefonach.
   if (game?.waiting) return <LobbyView game={game} onChange={setGame} />;

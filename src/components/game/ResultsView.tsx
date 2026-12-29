@@ -6,6 +6,7 @@ import { useLeague, useOrderMode, useOrderRows } from "@/components/league/Leagu
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { api } from "@/lib/api";
 import { enoughPlayers, formatDuration, gameDuration, rematch, undoLastTurn, winnerName } from "@/lib/game/engine";
+import { endingSeason } from "@/lib/game/gala";
 import { orderPlayers } from "@/lib/game/order";
 import { pendingGames, type SaveState } from "@/lib/game/pending";
 import { gameTitle } from "@/lib/game/modes";
@@ -97,7 +98,7 @@ export function ResultsView({
           <>
             {/* Rewanż tylko w składzie, który może zagrać (stare gry 1–2 osobowe: od nowa). */}
             <div className={`grid gap-2 ${canRematch ? "grid-cols-2" : "grid-cols-1"}`}>
-              {canRematch && <Button onClick={startRematch}>Rewanż</Button>}
+              {canRematch && (game.mode || !endingSeason(new Date())) && <Button onClick={startRematch}>Rewanż</Button>}
               <Button variant={canRematch ? "secondary" : "primary"} onClick={() => onChange(null)}>
                 Nowa gra
               </Button>

@@ -7,6 +7,7 @@ import { areTeams, parseTeams, TEAM_TARGETS } from "../game/teams";
 import { applyTurn, createGame, createMatch, createModeGame, createTeamGame, endGame, enoughPlayers, gameDuration, gameEnd, gameStart, isGameOver, MIN_PLAYERS, standings } from "../game/engine";
 import { computeForm, formGame, type FormGame, type PlayerForm } from "../game/form";
 import type { GameRecord, RankingRow } from "../game/history";
+import { endingSeason, SEASON_LOCKED } from "../game/gala";
 import { computeSeasons, MAX_SEASON_NAME, seasonKey, seasonRanking, type SeasonSummary } from "../game/seasons";
 import { computeLeagueStats, type LeagueStats, type StatsGame } from "../game/leagueStats";
 import { computeMonths, homeCard, titlesOf, type MonthCard, type MonthSummary } from "../game/monthly";
@@ -707,7 +708,8 @@ const FINISHED_VISIBLE = "10 minutes";
  * Telefon, który liczy punkty, wysyła stan gry po każdej serii. `rev` rośnie
  * z każdą zmianą, więc spóźnione żądanie nie nadpisze nowszego stanu.
  */
-export async function publishLiveGame(db: Db, me: Me, input: GameInput & { rev?: unknown }) {
+/** `now` podaje API: po rozstrzygnięciu sezonu (ostatni dzień od 16:00) nie przyjmujemy nowych gier do rankingu (trwające można dokończyć). */
+export async function publishLiveGame(db: Db, me: Me, input: GameInput & { rev?: unknown }, now?: Date) {
   const rev = Number(input.rev);
   if (!Number.isSafeInteger(rev) || rev < 0) throw new UserError("Niepełne dane gry.");
   const id = typeof input.id === "string" ? input.id : "";
@@ -717,6 +719,7 @@ export async function publishLiveGame(db: Db, me: Me, input: GameInput & { rev?:
   const ids = state.players.map((p) => p.id);
   const { rows: cur } = await db.query("select lobby from live_games where id = $1 and league_id = $2", [id, me.league.id]);
   const known = cur.length > 0;
+  if (!known && !state.mode && now && endingSeason(now)) throw new UserError(SEASON_LOCKED, 409);
   const lobby = (cur[0]?.lobby ?? null) as Lobby | null;
   // Nowy skład (gra bez serii): zaproszenia liczymy od nowa, potwierdzenia obecnych zostają.
   let nextLobby: Lobby | null = null;
