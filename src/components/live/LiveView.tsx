@@ -201,14 +201,14 @@ function Playing({ game, myId }: { game: LiveGame; myId: string }) {
               key={p.id}
               aria-current={active || undefined}
               className={`flex min-h-12 items-center gap-2 rounded-xl px-3 ${
-                active ? "" : place ? "bg-surface/50 ring-1 ring-line/50" : "bg-surface ring-1 ring-line"
+                active ? "" : turkish && place ? "opacity-45 grayscale" : place ? "bg-surface/50 ring-1 ring-line/50" : "bg-surface ring-1 ring-line"
               }`}
               style={active ? activeRowStyle(colorOf(p.id)) : undefined}
             >
-              {turkish && <NumberBadge n={turkish.numbers.get(p.id)!} mine={p.id === myId} />}
+              {turkish && <NumberBadge n={turkish.numbers.get(p.id)!} mine={p.id === myId} out={!!place} />}
               <PlayerDot color={colorOf(p.id)} icon={iconOf(p.id)} big={active} />
               <span className="flex min-w-0 flex-1 flex-col py-1 leading-tight">
-                <span className={`truncate text-lg font-medium ${place ? "text-muted" : ""}`}>
+                <span className={`truncate text-lg font-medium ${place ? "text-muted" : ""} ${turkish && place ? "line-through decoration-2" : ""}`}>
                   {p.name}
                   {p.id === myId && <span className="font-normal text-muted"> (Ty)</span>}
                   <span className="ml-1.5 align-middle"><AchCount n={earned?.[p.id]?.length} /></span>
