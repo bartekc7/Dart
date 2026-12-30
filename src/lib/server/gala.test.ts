@@ -2,7 +2,7 @@ import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ensureSchema } from "./db";
 import { leagueGala, sendGalaPush } from "./gala";
-import { createLeague, joinLeague, newDeviceToken, publishLiveGame, requireMe, type Me } from "./league";
+import { createLeague, joinLeague, memberStats, newDeviceToken, publishLiveGame, requireMe, type Me } from "./league";
 import { savePushSub, type PushSender } from "./push";
 
 /** Gala końca sezonu. Prawdziwy Postgres (TEST_DATABASE_URL), wysyłka podmieniona. */
@@ -41,6 +41,13 @@ describe.skipIf(!url)("gala końca sezonu", () => {
     expect(gala?.mine).toMatchObject({ place: 2, of: 2, games: 1, wins: 0, nemesis: { player: { name: "Ania" } } });
     expect(gala?.podium.map((p) => [p.name, p.place])).toEqual([["Ania", 1], ["Bartek", 2]]);
     expect(gala?.awards[0]).toMatchObject({ title: "Rakieta sezonu", player: { name: "Ania" } });
+  });
+
+  it("po zakończeniu sezonu trofea trafiają na kartę gracza", async () => {
+    expect((await memberStats(db, A.league.id, A.member.id, new Date("2026-12-31T20:00:00Z"))).trophies).toEqual([]);
+    const { trophies } = await memberStats(db, A.league.id, A.member.id, new Date("2027-01-02T12:00:00Z"));
+    expect(trophies).toMatchObject([{ season: "2026-4", label: "Sezon IV 2026" }]);
+    expect(trophies[0].trophies.map((t) => t.kind)).toEqual(["gold", "boot", "rocket", "flash"]);
   });
 
   it("ostatniego dnia po 16:00 nie przyjmuje nowej gry, a trwającą pozwala dokończyć", async () => {

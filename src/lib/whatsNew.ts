@@ -10,6 +10,17 @@ export type WhatsNewRelease = { id: string; date: string; items: WhatsNewItem[] 
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    id: "2026-12-30",
+    date: "30 grudnia",
+    items: [
+      {
+        icon: "🏆",
+        title: "Gablota trofeów",
+        text: "Po każdym zakończonym sezonie najlepsi dostają trofea: Złotą Rzutkę, Złotego Buta, Rakietę, Błyskawicę i Passę. Zobaczysz je na karcie gracza.",
+      },
+    ],
+  },
+  {
     id: "2026-12-29",
     date: "29 grudnia",
     items: [
