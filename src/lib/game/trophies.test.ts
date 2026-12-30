@@ -50,4 +50,19 @@ describe("trofea sezonu", () => {
     expect(kinds(games, "ola")).toContain("flash");
     expect(kinds(games, "kuba")).not.toContain("flash");
   });
+
+  it("żartobliwe trafiają do najsłabszych, a Łyżka nie do kogoś z jedną grą", () => {
+    const turns = [turn("ola", 101), turn("ewa", 0), turn("ewa", 0), turn("ewa", 0, true)];
+    const games = [1, 2, 3].map((d) => game(d, ["ola", "kuba", "marek", "ewa"], turns));
+    games.push(game(4, ["ola", "nowy", "kuba", "marek", "ewa", "gosc"]));
+    expect(kinds(games, "ewa")).toEqual(["spoon", "crown", "wall"]);
+    // Kuba, Marek i Ewa nie wygrali ani razu; Ślimaka bierze pierwszy z nich.
+    expect(kinds(games, "kuba")).toEqual(["snail"]);
+    expect(kinds(games, "gosc")).toEqual([]);
+  });
+
+  it("Łyżka nie istnieje przy trzech graczach", () => {
+    const games = [1, 2, 3].map((d) => game(d, ["ola", "kuba", "marek"]));
+    expect(kinds(games, "marek")).not.toContain("spoon");
+  });
 });

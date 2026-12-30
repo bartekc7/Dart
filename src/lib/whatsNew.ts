@@ -16,7 +16,7 @@ export const RELEASES: WhatsNewRelease[] = [
       {
         icon: "🏆",
         title: "Gablota trofeów",
-        text: "Po każdym zakończonym sezonie najlepsi dostają trofea: Złotą Rzutkę, Złotego Buta, Rakietę, Błyskawicę i Passę. Zobaczysz je na karcie gracza.",
+        text: "Po każdym zakończonym sezonie najlepsi dostają trofea: Złotą Rzutkę, Złotego Buta, Rakietę, Błyskawicę i Passę. Najsłabsi też coś dostaną, z przymrużeniem oka. Zobaczysz je na karcie gracza.",
       },
     ],
   },
