@@ -8,7 +8,8 @@ import { applyTurn, createGame, createMatch, createModeGame, createTeamGame, end
 import { computeForm, formGame, type FormGame, type PlayerForm } from "../game/form";
 import type { GameRecord, RankingRow } from "../game/history";
 import { endingSeason, SEASON_LOCKED } from "../game/gala";
-import { computeSeasons, MAX_SEASON_NAME, seasonKey, seasonRanking, type SeasonSummary } from "../game/seasons";
+import { computeSeasons, MAX_SEASON_NAME, seasonKey, seasonLabel, seasonRanking, type SeasonSummary } from "../game/seasons";
+import { seasonTrophies, type SeasonTrophies, type TrophyGame } from "../game/trophies";
 import { computeLeagueStats, type LeagueStats, type StatsGame } from "../game/leagueStats";
 import { computeMonths, homeCard, titlesOf, type MonthCard, type MonthSummary } from "../game/monthly";
 import { computeProgress, type AchGame, type AchProgress } from "../game/achievements";
@@ -1156,6 +1157,8 @@ export interface MemberStats extends MemberScores {
   form: PlayerForm;
   /** Wyróżnienia miesiąca („2026-11”), od najnowszego: Gracz miesiąca i Rozczarowanie. */
   monthTitles: { best: string[]; worst: string[] };
+  /** Gablota: trofea za zakończone sezony, od najnowszego. */
+  trophies: (SeasonTrophies & { label: string })[];
 }
 
 /**
@@ -1263,7 +1266,12 @@ export async function memberStats(db: Db, leagueId: string, memberId: string, no
   formGames.push(...(await memberDuelFormGames(db, memberId)));
   const monthTitles = titlesOf(await leagueMonths(db, leagueId), memberId);
   const key = seasonKey(now);
-  const seasonName = (await seasonNames(db, leagueId)).get(key);
+  const names = await seasonNames(db, leagueId);
+  const seasonName = names.get(key);
+  const trophies = seasonTrophies(await trophyGames(db, leagueId), memberId, now).map((t) => ({
+    ...t,
+    label: seasonLabel(t.season, names.get(t.season)),
+  }));
   return {
     id: member.id,
     name: member.name,
@@ -1281,7 +1289,25 @@ export async function memberStats(db: Db, leagueId: string, memberId: string, no
     },
     form: computeForm(formGames),
     monthTitles,
+    trophies,
   };
+}
+
+/** Wszystkie gry rankingowe ligi z seriami i miejscami, od najstarszej. */
+async function trophyGames(db: Db, leagueId: string): Promise<TrophyGame[]> {
+  const { rows } = await db.query(
+    `select g.finished_at, g.target, g.turns,
+            coalesce((select json_agg(json_build_object('memberId', r.member_id, 'place', r.place))
+                        from game_results r where r.game_id = g.id), '[]') as results
+       from games g where g.league_id = $1 order by g.finished_at`,
+    [leagueId],
+  );
+  return rows.map((r) => ({
+    finishedAt: new Date(r.finished_at).toISOString(),
+    target: r.target,
+    turns: (r.turns as Turn[] | null) ?? [],
+    results: r.results,
+  }));
 }
 
 /**

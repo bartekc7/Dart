@@ -7,6 +7,7 @@ import { playerColor } from "@/lib/colors";
 import type { MemberScores, MemberStats } from "@/lib/server/league";
 import { useLeague } from "./LeagueProvider";
 import { FormCard } from "./FormCard";
+import { TrophyCabinet } from "./TrophyCabinet";
 import { HitMap } from "./HitMap";
 import { MyGames } from "./MyGames";
 import { Loading } from "./StatusScreens";
@@ -19,7 +20,7 @@ const num = (n: number, digits = 1) => n.toFixed(digits).replace(".", ",");
 
 /**
  * Karta gracza: wyniki, tarcza i ostatnie gry z bieżącego sezonu albo ze wszystkich gier
- * (przełącznik). Wyróżnienia, forma, rekordy i osiągnięcia zawsze z całej historii.
+ * (przełącznik). Trofea, wyróżnienia, forma, rekordy i osiągnięcia zawsze z całej historii.
  */
 export function PlayerCard({ id }: { id: string }) {
   const { state } = useLeague();
@@ -96,6 +97,7 @@ export function PlayerCard({ id }: { id: string }) {
             </>
           )}
           <h3 className="-mb-3 text-sm font-semibold uppercase tracking-wider text-muted">Z całej historii</h3>
+          <TrophyCabinet seasons={stats.trophies} />
           <MonthTitlesTile titles={stats.monthTitles} />
           {stats.form && <FormCard form={stats.form} source="liga i 1 na 1" own={stats.id === myId} />}
           <RecordsTile memberId={stats.id} />
