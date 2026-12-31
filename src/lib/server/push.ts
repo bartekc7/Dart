@@ -32,6 +32,11 @@ export interface PushSub {
   keys: { p256dh: string; auth: string };
 }
 
+export type PushKind = "gala" | "gra" | "1na1" | "turniej";
+/** ok = usługa powiadomień (Apple, Google) przyjęła wiadomość; gone = telefon już wypisany. */
+export type PushStatus = "ok" | "failed" | "gone";
+export const PUSH_LOG_KEEP_DAYS = 90;
+
 interface VapidKeys {
   publicKey: string;
   privateKey: string;
@@ -107,27 +112,54 @@ export async function removePushSub(db: Db, token: string | undefined) {
   if (token) await db.query("delete from push_subs where token_hash = $1", [hashToken(token)]);
 }
 
-/** Wysyła na podane telefony. Nie rzuca: brak powiadomienia nie może zepsuć zaproszenia. */
-async function sendTo(db: Db, tokenHashes: string[], msg: PushMessage, send: PushSender) {
-  if (!tokenHashes.length) return;
-  const { rows } = await db.query("select endpoint, p256dh, auth from push_subs where token_hash = any($1)", [tokenHashes]);
-  if (!rows.length) return;
-  const keys = await vapidKeys(db);
-  await Promise.all(
-    rows.map(async (r) => {
+/**
+ * Wysyła na podane telefony i zapisuje w push_log, komu się udało.
+ * Nie rzuca: brak powiadomienia nie może zepsuć zaproszenia.
+ */
+async function sendTo(
+  db: Db,
+  tokenHashes: string[],
+  msg: PushMessage,
+  send: PushSender,
+  log: { kind: PushKind; leagueId?: string },
+) {
+  const { rows } = await db.query(
+    `select s.endpoint, s.p256dh, s.auth, d.member_id
+       from push_subs s left join devices d on d.token_hash = s.token_hash
+      where s.token_hash = any($1)`,
+    [tokenHashes],
+  );
+  const keys = rows.length ? await vapidKeys(db) : undefined;
+  const results = await Promise.all(
+    rows.map(async (r): Promise<{ memberId: string | null; status: PushStatus }> => {
+      const memberId: string | null = r.member_id ?? null;
       try {
-        await send({ endpoint: r.endpoint, keys: { p256dh: r.p256dh, auth: r.auth } }, msg, keys);
+        await send({ endpoint: r.endpoint, keys: { p256dh: r.p256dh, auth: r.auth } }, msg, keys!);
+        return { memberId, status: "ok" };
       } catch (e) {
         const status = (e as { statusCode?: number }).statusCode;
         // Aplikacja odinstalowana albo zgoda cofnięta – ten zapis już nigdy nie zadziała.
-        if (status === 404 || status === 410) await db.query("delete from push_subs where endpoint = $1", [r.endpoint]);
-        else {
-          const reason = status ? `status ${status}` : ((e as { code?: string }).code ?? (e as Error).message);
-          await recordError(db, { error: new Error(`Powiadomienie: ${new URL(r.endpoint).hostname}, ${reason}`), source: "push" });
+        if (status === 404 || status === 410) {
+          await db.query("delete from push_subs where endpoint = $1", [r.endpoint]);
+          return { memberId, status: "gone" };
         }
+        const reason = status ? `status ${status}` : ((e as { code?: string }).code ?? (e as Error).message);
+        await recordError(db, { error: new Error(`Powiadomienie: ${new URL(r.endpoint).hostname}, ${reason}`), source: "push" });
+        return { memberId, status: "failed" };
       }
     }),
   );
+  // Zaproszenie, na które nie było żadnego telefonu, nie jest warte wpisu; gala jest (raz na sezon).
+  if (!results.length && log.kind !== "gala") return;
+  try {
+    await db.query("insert into push_log (kind, league_id, results) values ($1, $2, $3)", [
+      log.kind,
+      log.leagueId ?? null,
+      JSON.stringify(results),
+    ]);
+  } catch (e) {
+    console.warn("Powiadomienia: nie udało się zapisać wysyłki", e);
+  }
 }
 
 /** Zaproszenie do gry ligowej – na telefony wskazanych graczy. */
@@ -152,6 +184,7 @@ export async function notifyGameInvite(db: Db, gameId: string, memberIds: string
       ttlSeconds: 30 * 60,
     },
     send,
+    { kind: "gra" },
   );
 }
 
@@ -172,6 +205,7 @@ export async function notifyGala(db: Db, leagueId: string, season: string, label
       ttlSeconds: 8 * 60 * 60,
     },
     send,
+    { kind: "gala", leagueId },
   );
 }
 
@@ -194,6 +228,7 @@ export async function notifyTournamentInvite(db: Db, id: string, memberIds: stri
       ttlSeconds: 24 * 60 * 60,
     },
     send,
+    { kind: "turniej" },
   );
 }
 
@@ -226,5 +261,6 @@ export async function notifyDuelInvite(db: Db, duelId: string, send: PushSender 
       ttlSeconds: 10 * 60,
     },
     send,
+    { kind: "1na1" },
   );
 }

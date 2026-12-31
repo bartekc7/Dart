@@ -12,12 +12,14 @@ import {
   adminInactiveLeagues,
   adminLeagues,
   adminMembers,
+  adminPushes,
   adminSummary,
   INACTIVE_DAYS,
   type AdminDbSize,
   type AdminEvent,
   type AdminLeague,
   type AdminMember,
+  type AdminPush,
   type AdminSummary,
   type InactiveLeague,
 } from "@/lib/server/admin";
@@ -25,6 +27,7 @@ import { actionToken, adminKey } from "@/lib/server/adminAuth";
 import { getDb } from "@/lib/server/db";
 import { adminErrors, pruneErrors, type AdminErrors } from "@/lib/server/errors";
 import { pruneEvents } from "@/lib/server/events";
+import { PUSH_LOG_KEEP_DAYS, type PushKind } from "@/lib/server/push";
 import { DeleteLeagueForm } from "./DeleteLeagueForm";
 
 const card = "rounded-2xl bg-surface p-4 ring-1 ring-line";
@@ -75,12 +78,13 @@ export async function AdminPanel({
     errors: AdminErrors;
     dbSize: AdminDbSize;
     inactive: InactiveLeague[];
+    pushes: AdminPush[];
   };
   try {
     const db = await getDb();
     await Promise.all([pruneEvents(db), pruneErrors(db)]);
     const filter = { leagueId, memberId, day, types };
-    const [leagues, members, events, counts, summary, errors, dbSize, inactive] = await Promise.all([
+    const [leagues, members, events, counts, summary, errors, dbSize, inactive, pushes] = await Promise.all([
       adminLeagues(db),
       leagueId ? adminMembers(db, leagueId) : Promise.resolve([]),
       adminEvents(db, filter),
@@ -89,13 +93,14 @@ export async function AdminPanel({
       adminErrors(db),
       adminDbSize(db),
       adminInactiveLeagues(db),
+      adminPushes(db),
     ]);
-    data = { leagues, members, events, counts, summary, errors, dbSize, inactive };
+    data = { leagues, members, events, counts, summary, errors, dbSize, inactive, pushes };
   } catch (e) {
     console.error(e);
     return <p className="py-10 text-center text-muted">Nie udało się wczytać danych z bazy.</p>;
   }
-  const { leagues, members, events, counts, summary, errors, dbSize, inactive } = data;
+  const { leagues, members, events, counts, summary, errors, dbSize, inactive, pushes } = data;
   const now = new Date();
   const key = adminKey()!;
   const league = leagues.find((l) => l.id === leagueId);
@@ -125,6 +130,8 @@ export async function AdminPanel({
         <Health errors={errors} now={now} />
         <Version info={deployInfo()} now={now} />
       </div>
+
+      <Pushes pushes={pushes} now={now} />
 
       <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
         <div className="flex flex-col gap-6">
@@ -286,6 +293,75 @@ function Health({ errors, now }: { errors: AdminErrors; now: Date }) {
       <p className="mt-3 text-xs text-muted">
         Nieoczekiwane błędy API, stron i akcji serwera. Bez danych graczy: rodzaj błędu, skrócony komunikat i ścieżka bez identyfikatorów.
         Wpisy starsze niż {ERRORS_KEEP_DAYS} dni kasują się same.
+      </p>
+    </section>
+  );
+}
+
+const PUSH_KINDS: Record<PushKind, string> = {
+  gala: "Koniec sezonu",
+  gra: "Zaproszenie do gry",
+  "1na1": "Zaproszenie 1 na 1",
+  turniej: "Zaproszenie do turnieju",
+};
+
+const PUSH_STATUS = {
+  ok: { mark: "✓", note: "", style: "bg-green/15 ring-green/40" },
+  failed: { mark: "✗", note: "błąd", style: "bg-red/15 ring-red/40" },
+  gone: { mark: "✗", note: "wypisany telefon", style: "bg-red/15 ring-red/40" },
+};
+
+function Pushes({ pushes, now }: { pushes: AdminPush[]; now: Date }) {
+  return (
+    <section aria-labelledby="push-title" className={card}>
+      <h2 id="push-title" className={title}>
+        Powiadomienia
+      </h2>
+      {pushes.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-line p-4 text-center text-sm text-muted">Nic jeszcze nie wysłano.</p>
+      ) : (
+        <ul className="flex max-h-96 flex-col divide-y divide-line overflow-y-auto">
+          {pushes.map((p) => {
+            const old = p.people.some((x) => x.status === null);
+            const ok = p.people.filter((x) => x.status === "ok").length;
+            return (
+              <li key={p.id} className="py-2.5">
+                <div className="flex items-start gap-3">
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium">{PUSH_KINDS[p.kind]}</span>
+                    <span className="block truncate text-xs text-muted">
+                      {p.leagueName && `${p.leagueName} · `}
+                      {p.people.length === 0
+                        ? "nikt nie miał włączonych"
+                        : old
+                          ? `miało włączone: ${p.people.length} (bez wyniku wysyłki)`
+                          : `wysłane: ${ok} z ${p.people.length}`}
+                    </span>
+                  </span>
+                  <time dateTime={p.at} title={fullDate(p.at)} className="whitespace-nowrap pt-0.5 text-xs text-muted">
+                    {agoLabel(p.at, now)}
+                  </time>
+                </div>
+                <ul className="mt-1.5 flex flex-wrap gap-1.5">
+                  {p.people.map((x) => {
+                    const s = x.status ? PUSH_STATUS[x.status] : { mark: "", note: "", style: "bg-surface-2 ring-line" };
+                    return (
+                      <li key={x.name} className={`rounded-full px-2.5 py-1 text-xs ring-1 ${s.style}`}>
+                        {s.mark && `${s.mark} `}
+                        {x.name}
+                        {s.note && ` – ${s.note}`}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <p className="mt-3 text-xs text-muted">
+        „Wysłane” znaczy, że Apple lub Google przyjęły powiadomienie. Czy telefon je pokazał (np. w trybie skupienia), aplikacja nie wie.
+        Na liście są tylko osoby z włączonymi powiadomieniami. Wpisy starsze niż {PUSH_LOG_KEEP_DAYS} dni kasują się same.
       </p>
     </section>
   );

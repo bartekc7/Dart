@@ -1,5 +1,6 @@
 import { fillDays, type DayCount } from "../events";
 import { inTransaction, type Db } from "./db";
+import { PUSH_LOG_KEEP_DAYS, type PushKind, type PushStatus } from "./push";
 import { UserError } from "./league";
 import type { Pool } from "pg";
 
@@ -215,6 +216,7 @@ export const DB_TABLES = [
   { table: "duels", label: "Gry 1 na 1" },
   { table: "events", label: "Rejestr zdarzeń" },
   { table: "server_errors", label: "Rejestr błędów" },
+  { table: "push_log", label: "Wysłane powiadomienia" },
 ] as const;
 
 export interface AdminTableSize {
@@ -260,6 +262,70 @@ export async function adminDbSize(db: Db): Promise<AdminDbSize> {
     databaseBytes: dbSize.rows[0]?.b == null ? null : Number(dbSize.rows[0].b),
     eventsSince: iso(since.rows[0]?.since),
   };
+}
+
+/* ---------- Powiadomienia ---------- */
+
+export const ADMIN_PUSHES_LIMIT = 30;
+
+export interface AdminPush {
+  id: string;
+  at: string;
+  kind: PushKind;
+  leagueName: string | null;
+  /** null = wysyłka sprzed zapisywania wyników; wiemy tylko, kto miał wtedy włączone powiadomienia. */
+  people: { name: string; status: PushStatus | null }[];
+}
+
+/** Ostatnie wysyłki powiadomień, od najnowszej. Gracz z kilkoma telefonami = jedna pozycja (wystarczy, że jeden dostał). */
+export async function adminPushes(db: Db, limit = ADMIN_PUSHES_LIMIT): Promise<AdminPush[]> {
+  await db.query("delete from push_log where at < now() - make_interval(days => $1::int)", [PUSH_LOG_KEEP_DAYS]);
+  const [logged, oldGala] = await Promise.all([
+    db.query("select id, at, kind, league_id, results from push_log order by at desc, id desc limit $1", [limit]),
+    // Gala wysłana, zanim powstał push_log: odtwarzamy odbiorców z zapisów telefonów.
+    db.query(
+      `select p.league_id, p.season, p.sent_at as at,
+              coalesce((select json_agg(json_build_object('memberId', m.id, 'status', null))
+                          from push_subs s join devices d on d.token_hash = s.token_hash
+                          join members m on m.id = d.member_id
+                         where m.league_id = p.league_id and m.active and s.created_at <= p.sent_at), '[]') as results
+         from gala_push p
+        where p.sent_at > now() - make_interval(days => $1::int)
+          and not exists (select 1 from push_log l where l.kind = 'gala' and l.league_id = p.league_id
+                             and l.at between p.sent_at - interval '1 minute' and p.sent_at + interval '10 minutes')`,
+      [PUSH_LOG_KEEP_DAYS],
+    ),
+  ]);
+  const rows = [
+    ...logged.rows,
+    ...oldGala.rows.map((r) => ({ ...r, id: `gala-${r.league_id}-${r.season}`, kind: "gala" })),
+  ]
+    .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
+    .slice(0, limit);
+  type Result = { memberId: string | null; status: PushStatus | null };
+  const ids = rows.flatMap((r) => (r.results as Result[]).map((x) => x.memberId)).filter(Boolean);
+  const [members, leagues] = await Promise.all([
+    db.query("select id, name, league_id from members where id = any($1)", [ids]),
+    db.query("select id, name from leagues"),
+  ]);
+  const member = new Map(members.rows.map((m) => [m.id as string, m]));
+  const league = new Map(leagues.rows.map((l) => [l.id as string, l.name as string]));
+  return rows.map((r) => {
+    const results = r.results as Result[];
+    const people = new Map<string, PushStatus | null>();
+    for (const x of results) {
+      const name = x.memberId ? (member.get(x.memberId)?.name ?? "usunięty gracz") : "gość 1 na 1";
+      if (people.get(name) !== "ok") people.set(name, x.status);
+    }
+    const leagueId = r.league_id ?? results.map((x) => x.memberId && member.get(x.memberId)?.league_id).find(Boolean);
+    return {
+      id: String(r.id),
+      at: new Date(r.at).toISOString(),
+      kind: r.kind as PushKind,
+      leagueName: league.get(leagueId) ?? null,
+      people: [...people].map(([name, status]) => ({ name, status })).sort((a, b) => a.name.localeCompare(b.name, "pl")),
+    };
+  });
 }
 
 /* ---------- Nieaktywne ligi ---------- */
