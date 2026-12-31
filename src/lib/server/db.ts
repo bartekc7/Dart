@@ -247,6 +247,15 @@ create table if not exists push_keys (
   public_key text not null,
   private_key text not null
 );
+-- Komu poszły powiadomienia (panel admina): results = [{memberId, status}], 90 dni.
+create table if not exists push_log (
+  id bigserial primary key,
+  at timestamptz not null default now(),
+  kind text not null,
+  league_id text,
+  results jsonb not null
+);
+create index if not exists push_log_at on push_log (at desc);
 -- Gry na eliminację (Killer, Przetrwanie): osobno od games, bo ranking, statystyki,
 -- osiągnięcia i Gracz miesiąca liczą się ze wszystkich gier w games.
 create table if not exists mode_games (

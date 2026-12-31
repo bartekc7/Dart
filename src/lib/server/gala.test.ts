@@ -1,5 +1,6 @@
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { adminPushes } from "./admin";
 import { ensureSchema } from "./db";
 import { leagueGala, sendGalaPush } from "./gala";
 import { createLeague, joinLeague, memberStats, newDeviceToken, publishLiveGame, requireMe, type Me } from "./league";
@@ -72,5 +73,15 @@ describe.skipIf(!url)("gala końca sezonu", () => {
     await sendGalaPush(db, now, undefined, send);
     expect(sent).toHaveLength(1);
     expect(sent[0]).toContain("ania: Sezon IV 2026");
+  });
+
+  it("panel admina pokazuje, komu poszło powiadomienie", async () => {
+    const gala = (await adminPushes(db)).filter((p) => p.kind === "gala");
+    expect(gala).toMatchObject([{ leagueName: "Biuro", people: [{ name: "Ania", status: "ok" }] }]);
+    // Wysyłka sprzed zapisywania wyników: tylko kto miał wtedy włączone.
+    await db.query("delete from push_log");
+    await db.query("update push_subs set created_at = '2026-12-01'");
+    await db.query("update gala_push set sent_at = now()");
+    expect(await adminPushes(db)).toMatchObject([{ kind: "gala", people: [{ name: "Ania", status: null }] }]);
   });
 });
