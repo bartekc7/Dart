@@ -1,5 +1,6 @@
 import {
   endingSeason,
+  galaAvailable,
   galaAwards,
   galaSeason,
   placeRows,
@@ -58,9 +59,12 @@ async function seasonGames(db: Db, leagueId: string, season: string): Promise<Ga
     }));
 }
 
-/** Gala dla ligi albo null (nie pora na nią albo w sezonie nie było gier). */
-export async function leagueGala(db: Db, leagueId: string, now: Date = new Date(), memberId?: string): Promise<Gala | null> {
-  const season = galaSeason(now);
+/**
+ * Gala dla ligi albo null (nie pora na nią albo w sezonie nie było gier).
+ * `wanted` – sezon do obejrzenia ponownie z ekranu „Sezony”.
+ */
+export async function leagueGala(db: Db, leagueId: string, now: Date = new Date(), memberId?: string, wanted?: string): Promise<Gala | null> {
+  const season = wanted ? (galaAvailable(wanted, now) ? wanted : null) : galaSeason(now);
   if (!season) return null;
   const summary = (await leagueSeasons(db, leagueId, now)).find((s) => s.key === season);
   if (!summary?.games) return null;

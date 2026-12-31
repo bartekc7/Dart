@@ -16,8 +16,6 @@ const SEEN_KEY = "dart:galaSeen";
  */
 export function SeasonGala({ leagueId }: { leagueId: string }) {
   const [gala, setGala] = useState<Gala | null>(null);
-  const [awards, setAwards] = useState(false);
-  const [wrap, setWrap] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -46,21 +44,62 @@ export function SeasonGala({ leagueId }: { leagueId: string }) {
     };
   }, [leagueId]);
 
-  const open = gala !== null;
+  if (!gala) return null;
+  return <GalaShow gala={gala} leagueId={leagueId} onClose={() => setGala(null)} />;
+}
+
+/** „🍾 Gala” na ekranie „Sezony”: to samo jeszcze raz. */
+export function GalaReplay({ leagueId, season }: { leagueId: string; season: string }) {
+  const [gala, setGala] = useState<Gala | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const open = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api<{ gala: Gala | null }>(`/api/league/gala?season=${season}`);
+      if (r.gala) setGala(r.gala);
+      else setError("Gala tego sezonu nie jest dostępna.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => void open()}
+        disabled={busy}
+        className="-mt-2 self-center rounded-full bg-cream px-5 py-2 font-bold text-board active:opacity-70 disabled:opacity-50"
+      >
+        🍾 Gala
+      </button>
+      {error && <p className="-mt-4 text-center text-sm text-red">{error}</p>}
+      {gala && <GalaShow gala={gala} leagueId={leagueId} onClose={() => setGala(null)} />}
+    </>
+  );
+}
+
+function GalaShow({ gala, leagueId, onClose }: { gala: Gala; leagueId: string; onClose: () => void }) {
+  const [awards, setAwards] = useState(false);
+  const [wrap, setWrap] = useState(false);
+
   useEffect(() => {
-    if (!open) return;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       document.body.style.overflow = overflow;
     };
-  }, [open]);
-
-  if (!gala) return null;
+  }, []);
 
   const close = () => {
-    localStorage.setItem(SEEN_KEY, `${leagueId}:${gala.season}`);
-    setGala(null);
+    // Obejrzana = nie wyskoczy już sama. Stare sezony nie ruszają tego znacznika.
+    if (gala.season === galaSeason(new Date())) localStorage.setItem(SEEN_KEY, `${leagueId}:${gala.season}`);
+    onClose();
   };
 
   // Po gali: karty o oglądającym. `mine` brakuje, gdy w sezonie nie grał.

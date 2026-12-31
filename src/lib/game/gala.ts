@@ -1,5 +1,6 @@
 import type { RankingRow } from "./history";
 import { monthKey } from "./monthly";
+import { seasonKey } from "./seasons";
 import type { Turn } from "./types";
 
 /**
@@ -37,6 +38,11 @@ export function galaSeason(now: Date): string | null {
   const { year, month, day } = warsaw(now);
   if (month % 3 !== 1 || day > GALA_LAST_DAY) return null;
   return month === 1 ? `${year - 1}-4` : `${year}-${(month - 1) / 3}`;
+}
+
+/** Czy galę sezonu można obejrzeć ponownie: miniony sezon albo właśnie rozstrzygnięty (nie wcześniej). */
+export function galaAvailable(season: string, now: Date): boolean {
+  return season < seasonKey(now) || season === endingSeason(now);
 }
 
 /** Miejsce w sezonie; gracze z identycznym wynikiem dzielą je (1, 1, 3). */

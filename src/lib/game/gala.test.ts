@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { endingSeason, galaAwards, galaSeason, placeRows, seasonWrap } from "./gala";
+import { endingSeason, galaAvailable, galaAwards, galaSeason, placeRows, seasonWrap } from "./gala";
 
 const at = (iso: string) => new Date(iso);
 
@@ -17,6 +17,13 @@ describe("gala końca sezonu", () => {
     expect(endingSeason(at("2027-01-02T16:00:00Z"))).toBeNull();
     expect(galaSeason(at("2027-01-15T12:00:00Z"))).toBeNull();
     expect(galaSeason(at("2027-04-01T08:00:00Z"))).toBe("2027-1");
+  });
+
+  it("powtórka: minione sezony zawsze, bieżący dopiero od 16:00 ostatniego dnia", () => {
+    expect(galaAvailable("2026-4", at("2026-12-31T14:59:00Z"))).toBe(false);
+    expect(galaAvailable("2026-4", at("2026-12-31T15:00:00Z"))).toBe(true);
+    expect(galaAvailable("2026-4", at("2027-02-20T12:00:00Z"))).toBe(true);
+    expect(galaAvailable("2027-1", at("2027-02-20T12:00:00Z"))).toBe(false);
   });
 
   const row = (id: string, games: number, wins: number, avgPlace: number) => ({ id, name: id, games, wins, avgPlace });

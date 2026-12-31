@@ -64,6 +64,13 @@ describe.skipIf(!url)("gala końca sezonu", () => {
     await expect(publishLiveGame(db, A, game("trwa", 2), last)).resolves.toMatchObject({ updated: true });
   });
 
+  it("pozwala wrócić do gali z ekranu Sezony, ale nie przed czasem", async () => {
+    const early = new Date("2026-12-31T12:00:00Z");
+    expect(await leagueGala(db, A.league.id, early, A.member.id, "2026-4")).toBeNull();
+    const later = new Date("2027-03-01T12:00:00Z");
+    expect((await leagueGala(db, A.league.id, later, A.member.id, "2026-4"))?.season).toBe("2026-4");
+  });
+
   it("wysyła powiadomienie tylko raz i tylko tego dnia", async () => {
     await sendGalaPush(db, new Date("2026-12-31T12:00:00Z"), undefined, send);
     await sendGalaPush(db, new Date("2027-01-02T16:00:00Z"), undefined, send);
