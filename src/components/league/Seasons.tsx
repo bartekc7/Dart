@@ -5,6 +5,8 @@ import { RankingTable } from "@/components/game/Ranking";
 import { PlayerDot } from "@/components/ui/PlayerDot";
 import { api } from "@/lib/api";
 import { MAX_SEASON_NAME, seasonDaysLeft, seasonKey, seasonLabel, seasonMonths, seasonTitle, type SeasonSummary } from "@/lib/game/seasons";
+import { galaAvailable } from "@/lib/game/gala";
+import { GalaReplay } from "./SeasonGala";
 import { useLeague, usePlayerColors, usePlayerIcons } from "./LeagueProvider";
 import { Loading } from "./StatusScreens";
 
@@ -79,6 +81,8 @@ export function SeasonsView() {
           }}
         />
       )}
+
+      {me && s.games > 0 && galaAvailable(s.key, new Date()) && <GalaReplay key={`gala-${s.key}`} leagueId={me.league.id} season={s.key} />}
 
       {s.rows.length > 0 ? (
         <RankingTable rows={s.rows} myId={myId} />
